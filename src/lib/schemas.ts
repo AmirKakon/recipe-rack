@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const ingredientSchema = z.object({
   id: z.string().uuid().optional(), // Optional for new ingredients
   name: z.string().min(1, "Ingredient name is required").max(100, "Ingredient name too long"),
-  quantity: z.string().min(1, "Quantity is required").max(50, "Quantity description too long"),
+  quantity: z.string().max(50, "Quantity description too long"),
 });
 
 export const recipeFormSchema = z.object({

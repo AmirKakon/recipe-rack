@@ -862,7 +862,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                           <FormItem className="w-1/3">
                              <FormLabel className="text-sm sr-only">Quantity</FormLabel>
                             <FormControl>
-                              <Input placeholder="Quantity (e.g., 2 cups)" {...field} className="text-sm py-1.5 px-2"/>
+                              <Input placeholder="Amount (optional)" {...field} className="text-sm py-1.5 px-2"/>
                             </FormControl>
                             <FormMessage />
                           </FormItem>

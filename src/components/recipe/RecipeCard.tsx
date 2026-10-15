@@ -35,7 +35,8 @@ export function RecipeCard({ recipe, onDelete, onEdit }: RecipeCardProps) {
           <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground">
             {recipe.ingredients.map((ingredient) => (
               <li key={ingredient.id}>
-                <span className="font-medium text-foreground">{ingredient.name}</span>: {ingredient.quantity}
+                <span className="font-medium text-foreground">{ingredient.name}</span>
+                {ingredient.quantity ? `: ${ingredient.quantity}` : ''}
               </li>
             ))}
           </ul>

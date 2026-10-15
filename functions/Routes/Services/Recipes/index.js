@@ -1,6 +1,7 @@
 const { randomUUID } = require("crypto");
 const { getStorage } = require("firebase-admin/storage");
 const { db, logger, STORAGE_BUCKET } = require("../../../setup");
+const { normalizeIngredients } = require("./quantity");
 
 const recipesDB = "recipes";
 
@@ -35,8 +36,12 @@ const uploadRecipeImage = async (base64Data, contentType) => {
   )}?alt=media&token=${token}`;
 };
 
+const withNormalizedIngredients = (recipeData) =>
+  recipeData.ingredients ? { ...recipeData, ingredients: normalizeIngredients(recipeData.ingredients) } : recipeData;
+
 // Create a recipe
-const createRecipe = async (recipeData) => {
+const createRecipe = async (input) => {
+  const recipeData = withNormalizedIngredients(input);
   let itemRef = null;
 
   if (recipeData.id) {
@@ -82,7 +87,8 @@ const getAllRecipes = async () => {
 };
 
 // Update a recipe
-const updateRecipe = async (recipeData) => {
+const updateRecipe = async (input) => {
+  const recipeData = withNormalizedIngredients(input);
   try {
     await db.collection(recipesDB).doc(recipeData.id).update(recipeData);
     return true;

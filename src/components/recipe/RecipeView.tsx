@@ -267,7 +267,8 @@ export function RecipeView({ recipe }: RecipeViewProps) {
           <ul className="list-disc list-inside space-y-2 text-muted-foreground">
             {recipe.ingredients.map((ingredient) => (
               <li key={ingredient.id} className="text-base">
-                <span className="font-medium text-foreground">{ingredient.name}</span>: {scaleQuantity(ingredient.quantity, scale)}
+                <span className="font-medium text-foreground">{ingredient.name}</span>
+                {ingredient.quantity ? `: ${scaleQuantity(ingredient.quantity, scale)}` : ''}
               </li>
             ))}
           </ul>
