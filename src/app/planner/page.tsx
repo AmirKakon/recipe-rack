@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
@@ -11,9 +11,8 @@ import { ShoppingListDialog } from '@/components/recipe/ShoppingListDialog';
 import { KosherBadge } from '@/components/recipe/KosherBadge';
 import { useRecipes } from '@/hooks/use-recipes';
 import { useHasInAppHistory } from '@/components/providers/AppProviders';
+import { addMealPlanEntry, deleteMealPlanEntry, fetchMealPlan } from '@/lib/meal-plan-api';
 import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, Plus, ShoppingCart, X } from 'lucide-react';
-
-const API_BASE_URL = 'https://us-central1-recipe-rack-ighp8.cloudfunctions.net/app';
 
 const MEAL_TYPES: { value: MealType; label: string }[] = [
   { value: 'breakfast', label: 'Breakfast' },
@@ -43,9 +42,7 @@ export default function MealPlannerPage() {
     (async () => {
       setIsLoadingPlan(true);
       try {
-        const planRes = await fetch(`${API_BASE_URL}/api/mealplan`);
-        const planJson = await planRes.json();
-        if (Array.isArray(planJson?.data?.entries)) setEntries(planJson.data.entries);
+        setEntries(await fetchMealPlan());
       } catch (error) {
         console.error('Error loading planner:', error);
         toast({ title: 'Error loading planner', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
@@ -55,33 +52,31 @@ export default function MealPlannerPage() {
     })();
   }, [toast]);
 
-  const persist = useCallback(async (next: MealPlanEntry[]) => {
-    const previous = entries;
-    setEntries(next); // optimistic
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/mealplan`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entries: next }),
-      });
-      if (!res.ok) throw new Error(`Save failed: ${res.statusText}`);
-      await res.json();
-    } catch (error) {
-      setEntries(previous); // revert
-      toast({ title: 'Could not save plan', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
-    }
-  }, [entries, toast]);
-
   const entriesFor = (date: string, mealType: MealType) =>
     entries.filter((e) => e.date === date && e.mealType === mealType);
 
-  const addRecipe = (recipe: Recipe) => {
+  const addRecipe = async (recipe: Recipe) => {
     if (!picker) return;
-    persist([...entries, { date: picker.date, mealType: picker.mealType, recipeId: recipe.id }]);
+    const slot = { date: picker.date, mealType: picker.mealType, recipeId: recipe.id };
+    try {
+      await addMealPlanEntry(slot);
+      setEntries(await fetchMealPlan());
+    } catch (error) {
+      toast({ title: 'Could not add to the plan', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+    }
   };
 
-  const removeEntry = (entry: MealPlanEntry) => {
-    persist(entries.filter((e) => !(e.date === entry.date && e.mealType === entry.mealType && e.recipeId === entry.recipeId)));
+  // Optimistic: the entry disappears immediately and comes back if the server refuses.
+  const removeEntry = async (entry: MealPlanEntry) => {
+    if (!entry.id) return;
+    const previous = entries;
+    setEntries(entries.filter((e) => e.id !== entry.id));
+    try {
+      await deleteMealPlanEntry(entry.id);
+    } catch (error) {
+      setEntries(previous);
+      toast({ title: 'Could not remove from the plan', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' });
+    }
   };
 
   const weekRecipeIds = useMemo(() => {
@@ -109,7 +104,7 @@ export default function MealPlannerPage() {
         </div>
 
         <div className="mb-6 flex items-center gap-3">
-          <Button variant="outline" size="icon" onClick={() => setWeekOffset((w) => w - 1)} aria-label="Previous week">
+          <Button variant="outline" size="icon" onClick={() => setWeekOffset((w) => Math.max(0, w - 1))} disabled={weekOffset === 0} aria-label="Previous week">
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <div className="text-center min-w-[10rem]">
@@ -159,10 +154,10 @@ export default function MealPlannerPage() {
                                 {recipe?.kosherCategory && <KosherBadge category={recipe.kosherCategory} className="hidden xl:inline-flex" />}
                                 <button
                                   onClick={() => removeEntry(entry)}
-                                  className="text-muted-foreground hover:text-destructive"
-                                  aria-label="Remove"
+                                  className="-mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                  aria-label={`Remove ${recipe?.title || 'meal'} from ${MEAL_TYPES.find((m) => m.value === meal.value)?.label ?? 'the plan'}`}
                                 >
-                                  <X className="h-3.5 w-3.5" />
+                                  <X className="h-4 w-4" />
                                 </button>
                               </div>
                             );

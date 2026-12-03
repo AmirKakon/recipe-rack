@@ -12,6 +12,7 @@ export type MealType = 'breakfast' | 'lunch' | 'dinner';
 
 // One assignment of a recipe to a day + meal slot in the weekly planner.
 export interface MealPlanEntry {
+  id?: string; // Assigned by the backend (see functions/Routes/Services/MealPlan/rules.js)
   date: string; // YYYY-MM-DD
   mealType: MealType;
   recipeId: string;

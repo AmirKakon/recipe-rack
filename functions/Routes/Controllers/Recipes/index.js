@@ -1,22 +1,23 @@
-const { app } = require("../../../setup");
+const { app, logger } = require("../../../setup");
 const RecipeService = require("../../Services/Recipes");
+const { sendServiceError } = require("../../Services/errors");
 
 // Create a recipe
 app.post("/api/recipes/create", async (req, res) => {
-    try {
-        const recipeData = req.body;
-    
-        // Basic validation (you might want more robust validation)
-        if (!recipeData.title || !Array.isArray(recipeData.ingredients) || !Array.isArray(recipeData.instructions)) {
-          return res.status(400).send("Missing or invalid required fields");
-        }
-        const result = await RecipeService.createRecipe(recipeData);
-    
-        res.status(200).send({ id: result.recipeId });
-      } catch (error) {
-        console.error("Error adding recipe:", error);
-        res.status(500).send("Error adding recipe");
-      }
+  try {
+    const recipeData = req.body;
+
+    // Basic validation (you might want more robust validation)
+    if (!recipeData.title || !Array.isArray(recipeData.ingredients) || !Array.isArray(recipeData.instructions)) {
+      return res.status(400).send("Missing or invalid required fields");
+    }
+    const result = await RecipeService.createRecipe(recipeData);
+
+    res.status(200).send({ id: result.recipeId });
+  } catch (error) {
+    console.error("Error adding recipe:", error);
+    res.status(500).send("Error adding recipe");
+  }
 });
 
 // Upload a recipe image
@@ -35,26 +36,17 @@ app.post("/api/recipes/uploadImage", async (req, res) => {
 });
 
 // Get a single recipe
-app.get("/api/recipes/get/:id",  async (req, res) => {
+app.get("/api/recipes/get/:id", async (req, res) => {
   try {
-    const id = req.params.id;
-    if (!id) {
-        return res.status(400).send("Missing or invalid required fields");
-      }
-    const recipe = await RecipeService.getRecipe(id);
-
+    const recipe = await RecipeService.getRecipe(req.params.id);
     return res.status(200).send({ status: "Success", data: recipe });
   } catch (error) {
-    if (error instanceof RecipeService.NotFoundError) {
-      return res.status(404).send({ status: "Failed", msg: error.message });
-    }
-    console.error("Error getting recipe:", error);
-    res.status(500).send("Error getting recipe");
+    return sendServiceError(res, error, "Error getting recipe", logger);
   }
 });
 
 // Get all recipes
-app.get("/api/recipes/getAll",  async (req, res) => {
+app.get("/api/recipes/getAll", async (req, res) => {
   try {
     const recipes = await RecipeService.getAllRecipes();
 
@@ -69,46 +61,29 @@ app.get("/api/recipes/getAll",  async (req, res) => {
 });
 
 // Update a recipe
-app.put("/api/recipes/update/:id",  async (req, res) => {
+app.put("/api/recipes/update/:id", async (req, res) => {
   try {
     const recipeData = req.body;
     const id = req.params.id;
-    
+
     // Basic validation (you might want more robust validation)
     if (!id || !recipeData.title || !Array.isArray(recipeData.ingredients) || !Array.isArray(recipeData.instructions)) {
-        return res.status(400).send("Missing or invalid required fields");
+      return res.status(400).send("Missing or invalid required fields");
     }
 
-    const updated = await RecipeService.updateRecipe({id, ...recipeData});
-    return updated ?
-      res.status(200).send({ status: "Success", msg: "Recipe Updated" }) :
-      res
-        .status(400)
-        .send({ status: "Failed", msg: "Recipe failed to updated" });
-      } catch (error) {
-        console.error("Error updating recipe:", error);
-        res.status(500).send("Error updating recipe");
-      }
+    await RecipeService.updateRecipe({ ...recipeData, id });
+    return res.status(200).send({ status: "Success", msg: "Recipe Updated" });
+  } catch (error) {
+    return sendServiceError(res, error, "Error updating recipe", logger);
+  }
 });
 
 // Delete a recipe
-app.delete("/api/recipes/delete/:id",  async (req, res) => {
+app.delete("/api/recipes/delete/:id", async (req, res) => {
   try {
-    const id = req.params.id;
-    if (!id) {
-        return res.status(400).send("Missing or invalid required fields");
-    }
-
-    const deleted = await RecipeService.deleteRecipe(id);
-    return deleted ?
-      res.status(200).send({ status: "Success", msg: "Recipe Deleted" }) :
-      res
-        .status(400)
-        .send({ status: "Failed", msg: "Recipe failed to delete" });
-      } catch (error) {
-        console.error("Error deleting recipe:", error);
-        res.status(500).send("Error deleting recipe");
-      }
+    await RecipeService.deleteRecipe(req.params.id);
+    return res.status(200).send({ status: "Success", msg: "Recipe Deleted" });
+  } catch (error) {
+    return sendServiceError(res, error, "Error deleting recipe", logger);
+  }
 });
-
-module.exports = { app };

@@ -56,7 +56,7 @@ This doc has three parts: **[what's shipped](#-shipped-features)**, **[how it's 
 - All AI suggestions are constrained to kosher rules (no pork/shellfish, never mixing meat and dairy).
 
 ### Planning & shopping
-- **Weekly meal planner** — breakfast/lunch/dinner per day, previous/next week, pick recipes from the rack; saved to the backend.
+- **Weekly meal planner** — breakfast/lunch/dinner per day, next weeks (past weeks are kept as history but hidden), add and remove meals; saved to the backend one entry at a time.
 - **Shopping list generator** — pick recipes (or use the week's plan) → AI-merged list, grouped by supermarket aisle, with checkboxes and copy-to-clipboard.
 
 ### QRganize integration (home inventory)
@@ -65,8 +65,8 @@ This doc has three parts: **[what's shipped](#-shipped-features)**, **[how it's 
 - **Add to QRganize shopping list** — one tap per missing ingredient.
 
 ### MCP — use Recipe Rack from Claude and other AI assistants
-- **Hosted MCP server** (Streamable HTTP, no install) — 8 tools: `list_recipes`, `search_recipes`, `get_recipe`, `create_recipe`, `update_recipe`, `delete_recipe`, `get_meal_plan`, `set_meal_plan`.
-- **Local MCP server** (`mcp-server/`, stdio) — the same 8 tools plus AI tools that need a Gemini key: `suggest_recipes`, `classify_kosher`, `generate_shopping_list`, `import_recipe_from_url` (web page or TikTok → recipe, returned unsaved for review).
+- **Hosted MCP server** (Streamable HTTP, no install) — full CRUD: `list_recipes`, `search_recipes`, `get_recipe`, `create_recipe`, `update_recipe`, `delete_recipe`, `get_meal_plan`, `add_meal_plan_entry`, `update_meal_plan_entry`, `delete_meal_plan_entry`, `set_meal_plan`.
+- **Local MCP server** (`mcp-server/`, stdio) — the same tools plus AI tools that need a Gemini key: `suggest_recipes`, `classify_kosher`, `generate_shopping_list`, `import_recipe_from_url` (web page or TikTok → recipe, returned unsaved for review).
 - Both servers:
   - **Partial updates** — send only what changes (e.g. `isFavorite: true` or a `rating`); everything else is kept.
   - Full field support: favorites, rating, notes, nutrition, kosher category.

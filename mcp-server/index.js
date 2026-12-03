@@ -119,17 +119,31 @@ const nutritionSchema = z.object({
   carbs: z.string().optional(),
   fat: z.string().optional(),
 });
-const optionalRecipeFields = {
-  cuisines: z.array(z.string()).optional(),
-  kosherCategory: z.enum(['meat', 'dairy', 'pareve']).optional(),
-  prepTime: z.string().optional(),
-  cookTime: z.string().optional(),
-  servingSize: z.string().optional(),
-  rating: z.number().min(1).max(5).optional(),
-  notes: z.string().optional(),
-  nutrition: nutritionSchema.optional(),
-  isFavorite: z.boolean().optional(),
+// Recipe fields. Updates use the clearable variant: `null` removes a field (e.g. the rating or photo).
+const recipeFields = (clearable) => {
+  const field = (schema) => (clearable ? schema.nullable().optional() : schema.optional());
+  return {
+    cuisines: z.array(z.string()).optional(),
+    kosherCategory: field(z.enum(['meat', 'dairy', 'pareve'])),
+    prepTime: field(z.string()),
+    cookTime: field(z.string()),
+    servingSize: field(z.string()),
+    rating: field(z.number().min(1).max(5)),
+    notes: field(z.string()),
+    nutrition: field(nutritionSchema),
+    imageUrl: field(z.string().url()),
+    isFavorite: z.boolean().optional(),
+  };
 };
+const optionalRecipeFields = recipeFields(false);
+
+const mealSlotFields = {
+  date: z.string().describe('YYYY-MM-DD'),
+  mealType: z.enum(['breakfast', 'lunch', 'dinner']),
+  recipeId: z.string(),
+};
+const planEntryId = z.string().describe('Entry id from get_meal_plan, e.g. 2026-12-03_dinner_<recipeId>.');
+const planFrom = z.string().optional().describe('YYYY-MM-DD. Defaults to the start of this week (Sunday).');
 
 const summarizeRecipe = (r) => ({
   id: r.id,
@@ -209,13 +223,13 @@ server.registerTool(
   {
     description:
       'Partially update a recipe: send only the fields to change (e.g. just isFavorite or rating); ' +
-      'everything else is kept. Cuisine tags are normalized to Title Case.',
+      'everything else is kept. Send null to clear a field. Cuisine tags are normalized to Title Case.',
     inputSchema: {
       id: z.string(),
       title: z.string().min(1).optional(),
       ingredients: z.array(ingredientSchema).min(1).optional(),
       instructions: z.array(z.string()).min(1).optional(),
-      ...optionalRecipeFields,
+      ...recipeFields(true),
     },
   },
   guard(async ({ id, cuisines, ...fields }) => {
@@ -242,31 +256,67 @@ server.registerTool(
 
 server.registerTool(
   'get_meal_plan',
-  { description: 'Get the weekly meal plan (entries of date, mealType, recipeId), enriched with recipe titles.' },
-  guard(async () => {
-    const [plan, recipes] = await Promise.all([api('/api/mealplan'), api('/api/recipes/getAll')]);
+  {
+    description: 'Get the weekly meal plan from this week onward (or from `from`), with recipe titles and entry ids.',
+    inputSchema: { from: planFrom },
+  },
+  guard(async ({ from }) => {
+    const query = from ? `?from=${encodeURIComponent(from)}` : '';
+    const [plan, recipes] = await Promise.all([api(`/api/mealplan${query}`), api('/api/recipes/getAll')]);
     const titleById = new Map((recipes?.data?.recipes || []).map((r) => [r.id, r.title]));
     const entries = (plan?.data?.entries || []).map((e) => ({ ...e, recipeTitle: titleById.get(e.recipeId) || '(unknown)' }));
-    return ok({ count: entries.length, entries });
+    return ok({ from: plan?.data?.from, count: entries.length, entries });
+  })
+);
+
+server.registerTool(
+  'add_meal_plan_entry',
+  { description: 'Plan a recipe for a day and meal.', inputSchema: mealSlotFields },
+  guard(async (entry) => {
+    const result = await api('/api/mealplan/entries', { method: 'POST', body: JSON.stringify(entry) });
+    return ok({ created: true, entry: result.data });
+  })
+);
+
+server.registerTool(
+  'update_meal_plan_entry',
+  {
+    description: "Change a planned meal's day, meal, or recipe. Send only the fields to change.",
+    inputSchema: {
+      id: planEntryId,
+      date: mealSlotFields.date.optional(),
+      mealType: mealSlotFields.mealType.optional(),
+      recipeId: mealSlotFields.recipeId.optional(),
+    },
+  },
+  guard(async ({ id, ...changes }) => {
+    const result = await api(`/api/mealplan/entries/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(changes) });
+    return ok({ updated: true, entry: result.data });
+  })
+);
+
+server.registerTool(
+  'delete_meal_plan_entry',
+  { description: 'Remove a planned meal from the meal plan.', inputSchema: { id: planEntryId } },
+  guard(async ({ id }) => {
+    await api(`/api/mealplan/entries/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    return ok({ deleted: true, id });
   })
 );
 
 server.registerTool(
   'set_meal_plan',
   {
-    description: 'Replace the entire weekly meal plan with the provided entries.',
+    description:
+      'Replace the meal plan from this week onward (or from `from`) with the provided entries. ' +
+      'Earlier weeks are history and are not changed.',
     inputSchema: {
-      entries: z.array(
-        z.object({
-          date: z.string().describe('YYYY-MM-DD'),
-          mealType: z.enum(['breakfast', 'lunch', 'dinner']),
-          recipeId: z.string(),
-        })
-      ),
+      from: planFrom,
+      entries: z.array(z.object(mealSlotFields)),
     },
   },
-  guard(async ({ entries }) => {
-    await api('/api/mealplan', { method: 'PUT', body: JSON.stringify({ entries }) });
+  guard(async ({ entries, from }) => {
+    await api('/api/mealplan', { method: 'PUT', body: JSON.stringify({ entries, from }) });
     return ok({ saved: true, count: entries.length });
   })
 );

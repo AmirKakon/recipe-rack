@@ -1,31 +1,63 @@
-const { app } = require("../../../setup");
+const { app, logger } = require("../../../setup");
 const MealPlanService = require("../../Services/MealPlan");
+const { isDateKey } = require("../../Services/MealPlan/rules");
+const { sendServiceError } = require("../../Services/errors");
 
-// Get the meal plan
+// Get the meal plan from this week onward, or from `?from=YYYY-MM-DD` if given.
 app.get("/api/mealplan", async (req, res) => {
   try {
-    const data = await MealPlanService.getMealPlan();
+    const from = req.query.from;
+    if (from !== undefined && !isDateKey(from)) {
+      return res.status(400).send({ status: "Failed", msg: "from must be in YYYY-MM-DD format." });
+    }
+    const data = await MealPlanService.getMealPlan({ from });
     return res.status(200).send({ status: "Success", data });
   } catch (error) {
-    console.error("Error getting meal plan:", error);
-    res.status(500).send("Error getting meal plan");
+    return sendServiceError(res, error, "Error getting meal plan", logger);
   }
 });
 
-// Replace the meal plan
+// Replace the meal plan from this week onward (earlier weeks are kept as history).
 app.put("/api/mealplan", async (req, res) => {
   try {
-    const { entries } = req.body;
+    const { entries, from } = req.body;
     if (!Array.isArray(entries)) {
       return res.status(400).send("Missing or invalid entries");
     }
-    const saved = await MealPlanService.setMealPlan(entries);
-    return saved
-      ? res.status(200).send({ status: "Success", msg: "Meal plan saved" })
-      : res.status(400).send({ status: "Failed", msg: "Meal plan failed to save" });
+    await MealPlanService.setMealPlan(entries, from);
+    return res.status(200).send({ status: "Success", msg: "Meal plan saved" });
   } catch (error) {
-    console.error("Error saving meal plan:", error);
-    res.status(500).send("Error saving meal plan");
+    return sendServiceError(res, error, "Error saving meal plan", logger);
+  }
+});
+
+// Add one planned meal.
+app.post("/api/mealplan/entries", async (req, res) => {
+  try {
+    const data = await MealPlanService.addMealPlanEntry(req.body);
+    return res.status(201).send({ status: "Success", data });
+  } catch (error) {
+    return sendServiceError(res, error, "Error adding meal plan entry", logger);
+  }
+});
+
+// Change one planned meal's date, slot or recipe. Send only the fields to change.
+app.put("/api/mealplan/entries/:id", async (req, res) => {
+  try {
+    const data = await MealPlanService.updateMealPlanEntry(req.params.id, req.body || {});
+    return res.status(200).send({ status: "Success", data });
+  } catch (error) {
+    return sendServiceError(res, error, "Error updating meal plan entry", logger);
+  }
+});
+
+// Remove one planned meal.
+app.delete("/api/mealplan/entries/:id", async (req, res) => {
+  try {
+    const data = await MealPlanService.deleteMealPlanEntry(req.params.id);
+    return res.status(200).send({ status: "Success", data });
+  } catch (error) {
+    return sendServiceError(res, error, "Error deleting meal plan entry", logger);
   }
 });
 

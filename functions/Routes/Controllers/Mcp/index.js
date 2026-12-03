@@ -54,23 +54,29 @@ const loadSdk = () =>
 function buildServer(McpServer, z) {
   const server = new McpServer({ name: "recipe-rack", version: "1.0.0" });
   const ingredient = z.object({ name: z.string(), quantity: z.string().default("") });
-  const optionalRecipeFields = {
-    cuisines: z.array(z.string()).optional(),
-    kosherCategory: z.enum(["meat", "dairy", "pareve"]).optional(),
-    prepTime: z.string().optional(),
-    cookTime: z.string().optional(),
-    servingSize: z.string().optional(),
-    rating: z.number().min(1).max(5).optional(),
-    notes: z.string().optional(),
-    nutrition: z
-      .object({
-        calories: z.string().optional(),
-        protein: z.string().optional(),
-        carbs: z.string().optional(),
-        fat: z.string().optional(),
-      })
-      .optional(),
-    isFavorite: z.boolean().optional(),
+  const nutrition = z.object({
+    calories: z.string().optional(),
+    protein: z.string().optional(),
+    carbs: z.string().optional(),
+    fat: z.string().optional(),
+  });
+  const kosherCategory = z.enum(["meat", "dairy", "pareve"]);
+
+  // Recipe fields. On update, `null` clears a field (e.g. remove the rating or the photo).
+  const recipeFields = (clearable) => {
+    const field = (schema) => (clearable ? schema.nullable().optional() : schema.optional());
+    return {
+      cuisines: z.array(z.string()).optional(),
+      kosherCategory: field(kosherCategory),
+      prepTime: field(z.string()),
+      cookTime: field(z.string()),
+      servingSize: field(z.string()),
+      rating: field(z.number().min(1).max(5)),
+      notes: field(z.string()),
+      nutrition: field(nutrition),
+      imageUrl: field(z.string().url()),
+      isFavorite: z.boolean().optional(),
+    };
   };
 
   const summarize = (r) => ({
@@ -81,9 +87,16 @@ function buildServer(McpServer, z) {
     isFavorite: !!r.isFavorite,
   });
 
+  const mealSlot = {
+    date: z.string().describe("YYYY-MM-DD"),
+    mealType: z.enum(["breakfast", "lunch", "dinner"]),
+    recipeId: z.string(),
+  };
+  const planEntryId = z.string().describe("Entry id from get_meal_plan, e.g. 2026-12-03_dinner_<recipeId>.");
+
   server.registerTool(
     "list_recipes",
-    { description: "List all recipes (id, title, kosher category, cuisines)." },
+    { description: "List all recipes (id, title, kosher category, cuisines, favorite)." },
     async () => {
       const { recipes } = await RecipeService.getAllRecipes();
       return textResult({ count: recipes.length, recipes: recipes.map(summarize) });
@@ -96,7 +109,7 @@ function buildServer(McpServer, z) {
       description: "Search recipes by text query (title/cuisine), kosher category, and/or favorites.",
       inputSchema: {
         query: z.string().optional(),
-        kosherCategory: z.enum(["meat", "dairy", "pareve"]).optional(),
+        kosherCategory: kosherCategory.optional(),
         favoritesOnly: z.boolean().optional(),
       },
     },
@@ -128,7 +141,7 @@ function buildServer(McpServer, z) {
         title: z.string(),
         ingredients: z.array(ingredient).min(1),
         instructions: z.array(z.string()).min(1),
-        ...optionalRecipeFields,
+        ...recipeFields(false),
       },
     },
     async (args) => {
@@ -143,60 +156,103 @@ function buildServer(McpServer, z) {
     {
       description:
         "Partially update a recipe: send only the fields to change (e.g. just isFavorite or rating); " +
-        "everything else is kept. Cuisine tags are normalized.",
+        "everything else is kept. Send null to clear a field. Cuisine tags are normalized.",
       inputSchema: {
         id: z.string(),
         title: z.string().min(1).optional(),
         ingredients: z.array(ingredient).min(1).optional(),
         instructions: z.array(z.string()).min(1).optional(),
-        ...optionalRecipeFields,
+        ...recipeFields(true),
       },
     },
     async ({ id, cuisines, ...fields }) => {
       const changes = { ...fields, ...(cuisines ? { cuisines: normalizeTags(cuisines) } : {}) };
       if (Object.keys(changes).length === 0) throw new Error("No fields to update were provided.");
-      await RecipeService.getRecipe(id);
-      const ok = await RecipeService.updateRecipe({ id, ...changes });
-      return textResult({ updated: ok, id, changedFields: Object.keys(changes) });
+      await RecipeService.updateRecipe({ id, ...changes });
+      return textResult({ updated: true, id, changedFields: Object.keys(changes) });
     }
   );
 
   server.registerTool(
     "delete_recipe",
-    { description: "Delete a recipe by id.", inputSchema: { id: z.string() } },
+    {
+      description: "Delete a recipe by id, along with its photo and any meal-plan entries that use it.",
+      inputSchema: { id: z.string() },
+    },
     async ({ id }) => {
-      const ok = await RecipeService.deleteRecipe(id);
-      return textResult({ deleted: ok, id });
+      await RecipeService.deleteRecipe(id);
+      return textResult({ deleted: true, id });
+    }
+  );
+
+  const withRecipeTitles = async (entries) => {
+    const { recipes } = await RecipeService.getAllRecipes();
+    const titleById = new Map(recipes.map((r) => [r.id, r.title]));
+    return entries.map((e) => ({ ...e, recipeTitle: titleById.get(e.recipeId) || "(unknown)" }));
+  };
+
+  server.registerTool(
+    "get_meal_plan",
+    {
+      description: "Get the weekly meal plan from this week onward (or from `from`), with recipe titles and entry ids.",
+      inputSchema: { from: z.string().optional().describe("YYYY-MM-DD. Defaults to the start of this week (Sunday).") },
+    },
+    async ({ from }) => {
+      const plan = await MealPlanService.getMealPlan({ from });
+      const entries = await withRecipeTitles(plan.entries);
+      return textResult({ from: plan.from, count: entries.length, entries });
     }
   );
 
   server.registerTool(
-    "get_meal_plan",
-    { description: "Get the weekly meal plan, enriched with recipe titles." },
-    async () => {
-      const [{ entries }, { recipes }] = await Promise.all([MealPlanService.getMealPlan(), RecipeService.getAllRecipes()]);
-      const titleById = new Map(recipes.map((r) => [r.id, r.title]));
-      return textResult({ count: entries.length, entries: entries.map((e) => ({ ...e, recipeTitle: titleById.get(e.recipeId) || "(unknown)" })) });
+    "add_meal_plan_entry",
+    { description: "Plan a recipe for a day and meal.", inputSchema: mealSlot },
+    async (args) => {
+      const entry = await MealPlanService.addMealPlanEntry(args);
+      return textResult({ created: true, entry });
+    }
+  );
+
+  server.registerTool(
+    "update_meal_plan_entry",
+    {
+      description: "Change a planned meal's day, meal, or recipe. Send only the fields to change.",
+      inputSchema: {
+        id: planEntryId,
+        date: mealSlot.date.optional(),
+        mealType: mealSlot.mealType.optional(),
+        recipeId: mealSlot.recipeId.optional(),
+      },
+    },
+    async ({ id, ...changes }) => {
+      const entry = await MealPlanService.updateMealPlanEntry(id, changes);
+      return textResult({ updated: true, entry });
+    }
+  );
+
+  server.registerTool(
+    "delete_meal_plan_entry",
+    { description: "Remove a planned meal from the meal plan.", inputSchema: { id: planEntryId } },
+    async ({ id }) => {
+      await MealPlanService.deleteMealPlanEntry(id);
+      return textResult({ deleted: true, id });
     }
   );
 
   server.registerTool(
     "set_meal_plan",
     {
-      description: "Replace the weekly meal plan with the provided entries.",
+      description:
+        "Replace the meal plan from this week onward (or from `from`) with the provided entries. " +
+        "Earlier weeks are history and are not changed.",
       inputSchema: {
-        entries: z.array(
-          z.object({
-            date: z.string().describe("YYYY-MM-DD"),
-            mealType: z.enum(["breakfast", "lunch", "dinner"]),
-            recipeId: z.string(),
-          })
-        ),
+        from: z.string().optional().describe("YYYY-MM-DD. Defaults to the start of this week (Sunday)."),
+        entries: z.array(z.object(mealSlot)),
       },
     },
-    async ({ entries }) => {
-      const ok = await MealPlanService.setMealPlan(entries);
-      return textResult({ saved: ok, count: entries.length });
+    async ({ entries, from }) => {
+      await MealPlanService.setMealPlan(entries, from);
+      return textResult({ saved: true, count: entries.length });
     }
   );
 

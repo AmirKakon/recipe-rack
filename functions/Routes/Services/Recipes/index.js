@@ -2,15 +2,10 @@ const { randomUUID } = require("crypto");
 const { getStorage } = require("firebase-admin/storage");
 const { db, logger, STORAGE_BUCKET } = require("../../../setup");
 const { normalizeIngredients } = require("./quantity");
+const { NotFoundError } = require("../errors");
+const MealPlanService = require("../MealPlan");
 
 const recipesDB = "recipes";
-
-class NotFoundError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "NotFoundError";
-  }
-}
 
 // Upload a recipe image (base64) to Storage and return a public download URL.
 // Storage is resolved lazily (inside the handler) so module load stays fast.
@@ -38,6 +33,19 @@ const uploadRecipeImage = async (base64Data, contentType) => {
 
 const withNormalizedIngredients = (recipeData) =>
   recipeData.ingredients ? { ...recipeData, ingredients: normalizeIngredients(recipeData.ingredients) } : recipeData;
+
+// Removes a recipe's stored photo. Failures are logged rather than thrown: the recipe change
+// itself already succeeded, and an orphaned file is harmless.
+const deleteStoredImage = async (imageUrl) => {
+  const match = typeof imageUrl === "string" && imageUrl.match(/\/v0\/b\/([^/]+)\/o\/([^?]+)/);
+  if (!match || match[1] !== STORAGE_BUCKET) return;
+  const filePath = decodeURIComponent(match[2]);
+  try {
+    await getStorage().bucket(STORAGE_BUCKET).file(filePath).delete({ ignoreNotFound: true });
+  } catch (error) {
+    logger.error(`Failed to delete recipe image: ${filePath}`, error);
+  }
+};
 
 // Create a recipe
 const createRecipe = async (input) => {
@@ -86,36 +94,29 @@ const getAllRecipes = async () => {
   };
 };
 
-// Update a recipe
+// Update a recipe. Only the fields provided change, and the path id always wins over the body.
 const updateRecipe = async (input) => {
-  const recipeData = withNormalizedIngredients(input);
-  try {
-    await db.collection(recipesDB).doc(recipeData.id).update(recipeData);
-    return true;
-  } catch (error) {
-    logger.error(`Failed to update recipe: ${recipeData.id}`, error);
-    return false;
+  const { id, ...fields } = withNormalizedIngredients(input);
+  const docRef = db.collection(recipesDB).doc(id);
+  if (!(await docRef.get()).exists) {
+    throw new NotFoundError(`No recipe found with id: ${id}`);
   }
+  await docRef.update(fields);
+  return true;
 };
 
-// Delete a recipe
+// Delete a recipe, its stored photo, and any meal-plan entries that use it.
 const deleteRecipe = async (id) => {
-  try {
-    const batch = db.batch();
-
-    const docRef = db.collection(recipesDB).doc(id);
-    if (!(await docRef.get()).exists) {
-      throw new NotFoundError("Recipe not found");
-    }
-
-    batch.delete(docRef);
-    await batch.commit();
-
-    return true;
-  } catch (error) {
-    logger.error(`Failed to delete recipe: ${id}`, error);
-    return false;
+  const docRef = db.collection(recipesDB).doc(id);
+  const snapshot = await docRef.get();
+  if (!snapshot.exists) {
+    throw new NotFoundError(`No recipe found with id: ${id}`);
   }
+  const { imageUrl } = snapshot.data();
+  await docRef.delete();
+  await deleteStoredImage(imageUrl);
+  await MealPlanService.removeRecipeFromPlan(id);
+  return true;
 };
 
 module.exports = {

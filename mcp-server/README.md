@@ -16,10 +16,13 @@ database or credentials required.
 | `search_recipes` | Filter recipes by text query, kosher category, and/or favorites only. |
 | `get_recipe` | Get one recipe with full details (incl. rating, notes, nutrition). |
 | `create_recipe` | Add a new recipe, incl. rating, notes, nutrition and favorite (cuisine tags auto-normalized to Title Case). |
-| `update_recipe` | **Partial** update: send only the fields to change (e.g. just `isFavorite: true` or a `rating`); everything else is kept. |
+| `update_recipe` | **Partial** update: send only the fields to change (e.g. just `isFavorite: true` or a `rating`); everything else is kept. Send `null` to clear a field (rating, notes, photo…). |
 | `delete_recipe` | Delete a recipe. |
-| `get_meal_plan` | Read the weekly meal plan (with recipe titles). |
-| `set_meal_plan` | Replace the weekly meal plan. |
+| `get_meal_plan` | Read the meal plan from this week onward (or from a `from` date), with recipe titles and entry ids. Past weeks are kept but not returned. |
+| `add_meal_plan_entry` | Plan a recipe for a date and meal (`breakfast` / `lunch` / `dinner`). |
+| `update_meal_plan_entry` | Move a planned meal to another day, meal or recipe, by entry id. |
+| `delete_meal_plan_entry` | Remove one planned meal, by entry id. |
+| `set_meal_plan` | Replace the plan from this week onward (or from `from`). Earlier weeks are history and are never changed. |
 | `suggest_recipes` | AI: suggest up to 3 kosher-friendly recipes for a request. |
 | `classify_kosher` | AI: classify ingredients as meat / dairy / pareve. |
 | `generate_shopping_list` | AI: consolidated, aisle-grouped shopping list from recipe ids. |
@@ -79,9 +82,10 @@ Besides this local stdio server, the backend now hosts an MCP server over
 https://us-central1-recipe-rack-ighp8.cloudfunctions.net/app/mcp
 ```
 
-It's stateless (serverless) and exposes the 8 data + meal-plan tools
+It's stateless (serverless) and exposes the same recipe and meal-plan tools
 (`list_recipes`, `search_recipes`, `get_recipe`, `create_recipe`,
-`update_recipe`, `delete_recipe`, `get_meal_plan`, `set_meal_plan`).
+`update_recipe`, `delete_recipe`, `get_meal_plan`, `add_meal_plan_entry`,
+`update_meal_plan_entry`, `delete_meal_plan_entry`, `set_meal_plan`).
 Recipe tools have the same fields and partial-update behaviour as the local server.
 The AI tools (`suggest_recipes`, `classify_kosher`, `generate_shopping_list`,
 `import_recipe_from_url`) remain on this local stdio server since they need a Gemini key.
