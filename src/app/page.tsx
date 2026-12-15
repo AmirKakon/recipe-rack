@@ -2,6 +2,9 @@
 import { Suspense } from 'react';
 import HomePageClient from './HomePageClient';
 
+// Render per request so the CDN never serves a stale homepage build. Remove once caching is restored.
+export const dynamic = 'force-dynamic';
+
 function PageLoadingFallback() {
   return (
     <div className="flex items-center justify-center min-h-screen bg-background text-foreground">
