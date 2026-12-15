@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const { app, logger } = require("../../../setup");
 const RecipeService = require("../../Services/Recipes");
 const MealPlanService = require("../../Services/MealPlan");
@@ -43,15 +45,33 @@ const textResult = (data) => ({
 let sdkPromise;
 const loadSdk = () =>
   (sdkPromise ||= (async () => {
-    const [{ McpServer }, { StreamableHTTPServerTransport }, zodMod] = await Promise.all([
+    const [{ McpServer }, { StreamableHTTPServerTransport }, zodMod, appsServer] = await Promise.all([
       import("@modelcontextprotocol/sdk/server/mcp.js"),
       import("@modelcontextprotocol/sdk/server/streamableHttp.js"),
       import("zod"),
+      import("@modelcontextprotocol/ext-apps/server"),
     ]);
-    return { McpServer, StreamableHTTPServerTransport, z: zodMod.z };
+    const { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } = appsServer;
+    return { McpServer, StreamableHTTPServerTransport, z: zodMod.z, registerAppTool, registerAppResource, RESOURCE_MIME_TYPE };
   })());
 
-function buildServer(McpServer, z) {
+const RECIPE_CARD_URI = "ui://recipe-rack/recipe-card";
+
+// The card page inlines the ext-apps browser bundle (it exposes the App class as a global) so it needs no network access.
+let recipeCardHtml;
+const loadRecipeCardHtml = () => {
+  if (recipeCardHtml) return recipeCardHtml;
+  const bundle = fs.readFileSync(require.resolve("@modelcontextprotocol/ext-apps/app-with-deps"), "utf8");
+  const exportClause = /export\s*\{[^}]*\b(\w+) as App\b[^}]*\}\s*;?\s*$/;
+  const match = bundle.match(exportClause);
+  if (!match) throw new Error("Unrecognized ext-apps bundle format; cannot build the recipe card page.");
+  const script = bundle.replace(exportClause, `window.__McpApp=${match[1]};`).replaceAll("</script", "<\\/script");
+  const page = fs.readFileSync(path.join(__dirname, "ui", "recipe-card.html"), "utf8");
+  recipeCardHtml = page.replace("/*APP_BUNDLE*/", () => script);
+  return recipeCardHtml;
+};
+
+function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOURCE_MIME_TYPE }) {
   const server = new McpServer({ name: "recipe-rack", version: "1.0.0" });
   const ingredient = z.object({ name: z.string(), quantity: z.string().default("") });
   const nutrition = z.object({
@@ -127,10 +147,26 @@ function buildServer(McpServer, z) {
     }
   );
 
-  server.registerTool(
+  registerAppResource(
+    server,
+    "Recipe card",
+    RECIPE_CARD_URI,
+    { description: "Interactive recipe card.", mimeType: RESOURCE_MIME_TYPE },
+    async () => ({ contents: [{ uri: RECIPE_CARD_URI, mimeType: RESOURCE_MIME_TYPE, text: loadRecipeCardHtml() }] })
+  );
+
+  registerAppTool(
+    server,
     "get_recipe",
-    { description: "Get a single recipe with full details.", inputSchema: { id: z.string() } },
-    async ({ id }) => textResult(await RecipeService.getRecipe(id))
+    {
+      description: "Get a single recipe with full details. Shows an interactive recipe card in hosts that support MCP Apps.",
+      inputSchema: { id: z.string() },
+      _meta: { ui: { resourceUri: RECIPE_CARD_URI } },
+    },
+    async ({ id }) => {
+      const recipe = await RecipeService.getRecipe(id);
+      return { ...textResult(recipe), structuredContent: recipe };
+    }
   );
 
   server.registerTool(
@@ -263,8 +299,9 @@ function buildServer(McpServer, z) {
 // server + transport per request.
 app.post("/mcp", async (req, res) => {
   try {
-    const { McpServer, StreamableHTTPServerTransport, z } = await loadSdk();
-    const server = buildServer(McpServer, z);
+    const sdk = await loadSdk();
+    const { StreamableHTTPServerTransport } = sdk;
+    const server = buildServer(sdk);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
       try {

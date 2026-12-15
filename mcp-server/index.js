@@ -9,6 +9,9 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
 const API_BASE_URL = process.env.RECIPE_RACK_API_URL || 'https://us-central1-recipe-rack-ighp8.cloudfunctions.net/app';
 
@@ -191,12 +194,40 @@ server.registerTool(
   })
 );
 
-server.registerTool(
+const RECIPE_CARD_URI = 'ui://recipe-rack/recipe-card';
+
+// The card page inlines the ext-apps browser bundle (it exposes the App class as a global) so it needs no network access.
+function loadRecipeCardHtml() {
+  const bundlePath = createRequire(import.meta.url).resolve('@modelcontextprotocol/ext-apps/app-with-deps');
+  const exportClause = /export\s*\{[^}]*\b(\w+) as App\b[^}]*\}\s*;?\s*$/;
+  const bundle = readFileSync(bundlePath, 'utf8');
+  const match = bundle.match(exportClause);
+  if (!match) throw new Error('Unrecognized ext-apps bundle format; cannot build the recipe card page.');
+  const script = bundle.replace(exportClause, `window.__McpApp=${match[1]};`).replaceAll('</script', '<\\/script');
+  const page = readFileSync(new URL('./ui/recipe-card.html', import.meta.url), 'utf8');
+  return page.replace('/*APP_BUNDLE*/', () => script);
+}
+
+registerAppResource(
+  server,
+  'Recipe card',
+  RECIPE_CARD_URI,
+  { description: 'Interactive recipe card.', mimeType: RESOURCE_MIME_TYPE },
+  async () => ({ contents: [{ uri: RECIPE_CARD_URI, mimeType: RESOURCE_MIME_TYPE, text: loadRecipeCardHtml() }] })
+);
+
+registerAppTool(
+  server,
   'get_recipe',
-  { description: 'Get a single recipe with full details.', inputSchema: { id: z.string() } },
+  {
+    description: 'Get a single recipe with full details. Shows an interactive recipe card in hosts that support MCP Apps.',
+    inputSchema: { id: z.string() },
+    _meta: { ui: { resourceUri: RECIPE_CARD_URI } },
+  },
   guard(async ({ id }) => {
     const result = await api(`/api/recipes/get/${encodeURIComponent(id)}`);
-    return ok(normalizeRecipe(result.data));
+    const recipe = normalizeRecipe(result.data);
+    return { ...ok(recipe), structuredContent: recipe };
   })
 );
 

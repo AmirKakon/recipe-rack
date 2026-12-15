@@ -14,7 +14,7 @@ database or credentials required.
 |------|-------------|
 | `list_recipes` | List all recipes (id, title, kosher category, cuisines, favorite). |
 | `search_recipes` | Filter recipes by text query, kosher category, and/or favorites only. |
-| `get_recipe` | Get one recipe with full details (incl. rating, notes, nutrition). |
+| `get_recipe` | Get one recipe with full details (incl. rating, notes, nutrition). In hosts that support [MCP Apps](https://mcpui.dev/) it also shows an interactive recipe card (page in `ui/recipe-card.html`, with a favorite toggle); other hosts get the JSON text as before. |
 | `create_recipe` | Add a new recipe, incl. rating, notes, nutrition and favorite (cuisine tags auto-normalized to Title Case). |
 | `update_recipe` | **Partial** update: send only the fields to change (e.g. just `isFavorite: true` or a `rating`); everything else is kept. Send `null` to clear a field (rating, notes, photo…). |
 | `delete_recipe` | Delete a recipe. |

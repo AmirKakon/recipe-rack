@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Recipe card</title>
+<style>
+  :root { --bg: #fff; --fg: #1f2328; --muted: #656d76; --line: #d8dee4; --chip: #eef1f4; --accent: #b45309; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1d20; --fg: #e6e8ea; --muted: #9aa3ad; --line: #33383e; --chip: #2a2f35; --accent: #f59e0b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font: 14px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  .card { max-width: 640px; margin: 0 auto; }
+  .photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; margin-bottom: 12px; }
+  .head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+  h1 { font-size: 20px; line-height: 1.25; margin: 0; }
+  button.fav { border: 1px solid var(--line); background: var(--chip); color: var(--fg); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 14px; white-space: nowrap; }
+  button.fav[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+  button.fav:disabled { opacity: .6; cursor: default; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); }
+  .meta { display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 6px; }
+  ul, ol { margin: 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  .qty { font-weight: 600; }
+  .notes { border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); white-space: pre-wrap; }
+  .msg { color: var(--muted); text-align: center; padding: 24px 0; }
+  .err { color: #cf222e; font-size: 12px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="card" id="root"><p class="msg">Waiting for recipe…</p></div>
+
+<script type="module">/*APP_BUNDLE*/</script>
+<script type="module">
+const root = document.getElementById('root');
+const app = new window.__McpApp({ name: 'recipe-rack-recipe-card', version: '1.0.0' }, {}, { autoResize: true });
+
+function el(tag, props = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else node.setAttribute(key, value);
+  }
+  for (const child of children) node.append(child);
+  return node;
+}
+
+const isHttps = (url) => { try { return new URL(url).protocol === 'https:'; } catch { return false; } };
+
+const asList = (value) => (Array.isArray(value) ? value : value ? String(value).split(/\r?\n/).filter(Boolean) : []);
+
+function render(recipe) {
+  const steps = asList(recipe.instructions);
+  const frag = document.createDocumentFragment();
+
+  if (recipe.imageUrl && isHttps(recipe.imageUrl)) {
+    frag.append(el('img', { class: 'photo', src: recipe.imageUrl, alt: '', referrerpolicy: 'no-referrer' }));
+  }
+
+  const fav = el('button', { class: 'fav', type: 'button', 'aria-pressed': String(!!recipe.isFavorite), text: recipe.isFavorite ? '★ Favorite' : '☆ Favorite' });
+  const errLine = el('div', { class: 'err', hidden: '' });
+  fav.addEventListener('click', async () => {
+    const next = fav.getAttribute('aria-pressed') !== 'true';
+    fav.disabled = true;
+    errLine.hidden = true;
+    try {
+      const result = await app.callServerTool({ name: 'update_recipe', arguments: { id: recipe.id, isFavorite: next } });
+      if (result.isError) throw new Error('update failed');
+      fav.setAttribute('aria-pressed', String(next));
+      fav.textContent = next ? '★ Favorite' : '☆ Favorite';
+    } catch {
+      errLine.textContent = 'Could not update favorite.';
+      errLine.hidden = false;
+    } finally {
+      fav.disabled = false;
+    }
+  });
+  frag.append(el('div', { class: 'head' }, [el('h1', { text: recipe.title }), fav]), errLine);
+
+  const tags = [recipe.kosherCategory, ...asList(recipe.cuisines)].filter(Boolean);
+  if (tags.length) frag.append(el('div', { class: 'chips' }, tags.map((t) => el('span', { class: 'chip', text: t }))));
+
+  const meta = [];
+  if (recipe.rating) meta.push(`${'★'.repeat(recipe.rating)}${'☆'.repeat(5 - recipe.rating)}`);
+  if (recipe.prepTime) meta.push(`Prep ${recipe.prepTime}`);
+  if (recipe.cookTime) meta.push(`Cook ${recipe.cookTime}`);
+  if (recipe.servingSize) meta.push(`Serves ${recipe.servingSize}`);
+  if (meta.length) frag.append(el('div', { class: 'meta' }, meta.map((m) => el('span', { text: m }))));
+
+  if (recipe.ingredients?.length) {
+    frag.append(el('h2', { text: 'Ingredients' }), el('ul', {}, recipe.ingredients.map((i) =>
+      el('li', {}, [i.quantity ? el('span', { class: 'qty', text: `${i.quantity} ` }) : '', i.name]))));
+  }
+  if (steps.length) {
+    frag.append(el('h2', { text: 'Instructions' }), el('ol', {}, steps.map((s) => el('li', { text: s }))));
+  }
+  if (recipe.notes) frag.append(el('h2', { text: 'Notes' }), el('div', { class: 'notes', text: recipe.notes }));
+
+  root.replaceChildren(frag);
+}
+
+app.ontoolresult = (result) => {
+  if (result.isError) root.replaceChildren(el('p', { class: 'msg', text: 'Could not load this recipe.' }));
+  else if (result.structuredContent) render(result.structuredContent);
+};
+
+await app.connect();
+</script>
+</body>
+</html>
