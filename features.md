@@ -130,6 +130,7 @@ MealPlanEntry { date: 'YYYY-MM-DD'; mealType: 'breakfast' | 'lunch' | 'dinner'; 
 | **Custom / manual Cook Mode timer** | Timers only appear when a step mentions a duration today |
 | **Cache the meal plan** like recipes | The planner still fetches the plan on every visit |
 | **Accounts / sharing** | Currently a single shared family rack, no auth |
+| **Bug reporting from UI + MCP** (side task) | Capture bugs with context attached instead of chat screenshots — see [detail below](#bug-reporting-from-ui--mcp-side-task) |
 
 ### AI
 | Idea | Why |
@@ -156,6 +157,38 @@ MealPlanEntry { date: 'YYYY-MM-DD'; mealType: 'breakfast' | 'lunch' | 'dinner'; 
 | **Send the whole shopping list to QRganize** | 🔲 Today it's one ingredient at a time from Pantry Check |
 | **Cook from what I have / soon-to-expire** | 🔲 Not built |
 | **Quantity-aware stock** | 🔲 QRganize items have `quantity: 0` and no expiry dates, so "have it" currently means "in the catalog" |
+
+### Bug reporting from UI + MCP (side task)
+
+Parallel to multi-user Phase 1, non-blocking (approved 2026-12-17; cross-ref
+`docs/multi-user-design.md` §12).
+
+- **Motivation:** family onboarding on 2026-12-17 surfaced four real bugs via
+  chat/screenshots — join flow not redirecting home, iOS storage-partitioned
+  sign-in failure, missing Google account chooser, remove-member 500. A
+  built-in channel captures each with context attached instead.
+- **UI:** "Report a bug" in the avatar menu — description, optional
+  screenshot, auto-attached context (page, `householdId`, uid, app version,
+  recent error if any).
+- **MCP:** a `report_bug` tool so any assistant using Recipe Rack can file
+  when something breaks mid-task, with tool name + error context.
+- **Storage:** `bugReports` collection — status
+  (`new`/`triaged`/`fixed`/`wontfix`), severity, source (`ui`/`mcp`).
+- **Backlog view:** owner-only list at first; later sync to GitHub Issues.
+- **Future hook:** new report notifies Muse → triage/reproduce → fix PR for
+  Amir's review. Never auto-merge.
+- **Guardrails:** rate-limit/spam protection once multiple households exist;
+  never attach recipe contents or tokens — context metadata only.
+
+Rough sub-steps (each PR-sized, §11 style):
+
+1. `bugReports` model + authenticated create endpoint (validation, rate
+   limit, metadata-only context). Nothing reads it yet.
+2. UI form in avatar menu + screenshot upload; signed-in only.
+3. MCP `report_bug` tool (hosted + local, UI card optional).
+4. Owner backlog view (list, status/severity triage).
+5. Notification hook to Muse on new report → triage → fix PR.
+6. Later: GitHub Issues sync.
 
 ### Known limitations
 - **iPhone HEIC photos** — photo upload uses the browser's image decoder; if an iPhone photo fails, set Camera → Formats → **Most Compatible**. (An earlier fix broke uploads on Android and iPhone and was reverted.)

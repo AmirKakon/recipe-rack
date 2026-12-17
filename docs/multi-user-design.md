@@ -941,3 +941,21 @@ Rules for every sub-step below:
 - **Open questions (§9) blocking specific sub-steps**: 9.1/9.2/9.3/9.8 →
   1.1/1.5; 9.7 → 2.3; 9.9 → 3.4; 9.6 → 4.7; 9.5 → 4.8. Others (9.4, 9.10)
   do not block this plan.
+
+## 12. Side task: bug reporting from UI + MCP (backlog)
+
+Approved 2026-12-17 as a side task parallel to Phase 1, non-blocking.
+Canonical backlog entry: `features.md` → Backlog → "Bug reporting from
+UI + MCP (side task)".
+
+Motivation: family onboarding (2026-12-17) surfaced four bugs via
+chat/screenshots (join redirect, iOS storage-partitioned sign-in, account
+chooser, remove-member 500). Scope: UI "Report a bug" in the avatar menu
+(description, optional screenshot, auto context: page, `householdId`, uid,
+app version, recent error); MCP `report_bug` tool (tool name + error
+context); `bugReports` collection (status `new`/`triaged`/`fixed`/
+`wontfix`, severity, source `ui`/`mcp`); owner backlog view; later GitHub
+Issues sync; future hook: new report notifies Muse → triage/reproduce →
+fix PR for Amir's review, never auto-merge. Guardrails: rate-limit/spam
+once multi-household; never attach recipe contents or tokens, context
+metadata only. Rough sub-steps are listed in the `features.md` entry.
