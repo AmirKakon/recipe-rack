@@ -547,6 +547,9 @@ Rules for every sub-step below:
   cache version bump forces refetch; rollback = revert (server unaffected).
 - Done when: Amir + at least one family member have signed in successfully
   and see the unchanged rack.
+  ✅ Merged 2026-12-17 (PR #13), deployed via App Hosting; Amir signed in
+  successfully on mobile the same day (screenshot evidence), completing the
+  step 1.2 bootstrap gate. Family-member sign-in follows with invites (1.5).
 
 **1.5 Invites + family onboarding** `[both]`
 - Changes: invite creation/acceptance per §9.3 decision (email link or

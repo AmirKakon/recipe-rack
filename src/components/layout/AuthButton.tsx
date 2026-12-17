@@ -4,11 +4,21 @@ import { useState } from 'react';
 import { LogIn, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useToast } from '@/hooks/use-toast';
 
-// Optional Google sign-in. Hidden entirely when Firebase web config is not
-// set, so the signed-out app looks exactly as before.
+// Optional Google sign-in, compact enough for the header bar on mobile.
+// Hidden entirely when Firebase web config is not set, so the signed-out
+// app looks exactly as before. Signed in: avatar circle in the header;
+// name + Sign out live in its dropdown menu.
 export function AuthButton() {
   const { user, configured, signIn, signOut } = useAuth();
   const { toast } = useToast();
@@ -18,7 +28,12 @@ export function AuthButton() {
 
   if (user === undefined) {
     return (
-      <Button variant="outline" size="lg" disabled aria-label="Checking sign-in status">
+      <Button
+        variant="outline"
+        disabled
+        aria-label="Checking sign-in status"
+        className="h-10 min-h-[40px] px-3"
+      >
         <LogIn className="mr-2 h-5 w-5" />
         Sign in
       </Button>
@@ -29,8 +44,8 @@ export function AuthButton() {
     return (
       <Button
         variant="outline"
-        size="lg"
         disabled={busy}
+        className="h-10 min-h-[40px] px-3"
         onClick={async () => {
           setBusy(true);
           try {
@@ -60,31 +75,48 @@ export function AuthButton() {
     .join('');
 
   return (
-    <div className="flex items-center gap-2">
-      <Avatar className="h-9 w-9">
-        {user.photoURL ? <AvatarImage src={user.photoURL} alt="" /> : null}
-        <AvatarFallback>{initials || '?'}</AvatarFallback>
-      </Avatar>
-      <span className="hidden max-w-[10rem] truncate text-sm font-medium sm:inline" title={name}>
-        {name}
-      </span>
-      <Button
-        variant="ghost"
-        size="lg"
-        disabled={busy}
-        aria-label="Sign out"
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await signOut();
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <LogOut className="mr-2 h-5 w-5" />
-        Sign out
-      </Button>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={`Account: ${name}`}
+          title={name}
+          className="flex h-10 w-10 min-h-[40px] min-w-[40px] items-center justify-center rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
+        >
+          <Avatar className="h-10 w-10">
+            {user.photoURL ? <AvatarImage src={user.photoURL} alt="" /> : null}
+            <AvatarFallback>{initials || '?'}</AvatarFallback>
+          </Avatar>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel className="truncate" title={name}>
+          {name}
+        </DropdownMenuLabel>
+        {user.email && user.displayName ? (
+          <div className="truncate px-2 pb-1.5 text-xs text-muted-foreground" title={user.email}>
+            {user.email}
+          </div>
+        ) : null}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={busy}
+          aria-label="Sign out"
+          onSelect={async (event) => {
+            event.preventDefault();
+            setBusy(true);
+            try {
+              await signOut();
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <LogOut className="mr-2 h-4 w-4" />
+          Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
