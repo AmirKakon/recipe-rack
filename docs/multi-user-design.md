@@ -161,14 +161,15 @@ not 403**, to avoid leaking existence.
 ### 3.2 Sharing model
 
 - Private by default: a new household is visible only to its members.
-- Household invite: owner/editor invites by email → `invites/{id}` with a
-  signed, expiring token; accepting adds the member. (Flow details §9.)
+- Household invite: shareable invite code/link per household (decided
+  2026-12-17, §9.3) → `invites/{id}` with a signed, expiring token;
+  accepting adds the member.
 - Collection sharing: a collection can be shared read-only (or edit) with
   specific users outside the household without exposing the whole rack.
   Shared-collection recipes are readable through that grant only.
 - Roles: `owner` (manage members, delete household), `editor` (CRUD recipes,
-  plan, collections), `viewer` (read-only). Start with owner/editor; viewer
-  is nearly free once roles exist.
+  plan, collections). `viewer` (read-only) deferred by decision 2026-12-17
+  (§9.8); the role field leaves room to add it later.
 
 ### 3.3 Storage
 
@@ -408,13 +409,16 @@ because it is the only phase that spends money and handles secrets.
 
 ## 9. Open questions for Amir (decisions needed)
 
-1. **Household-first vs individual-first**: this doc proposes household as
-   the owning unit (solo = household of one). Alternative: recipes owned by
-   users, households only share. Household-first preserves today's family
-   semantics; confirm.
-2. **Sign-in providers**: Google only, or Google + email link from day one?
-3. **Invite flow**: email invite links, or simpler shareable invite code per
-   household? Who can invite (owner only vs editors)?
+1. **Household-first vs individual-first** — ✅ **DECIDED 2026-12-17:
+   household-first confirmed** by Amir. Household is the owning unit
+   (solo = household of one), preserving today's family semantics.
+2. **Sign-in providers** — ✅ **DECIDED 2026-12-17: Firebase Auth as the
+   identity provider, Google first, providers kept pluggable.** Amir is
+   open on the starting set; email link and other Firebase providers can
+   be enabled later without architectural change.
+3. **Invite flow** — ✅ **DECIDED 2026-12-17: shareable invite code/link
+   per household** approved by Amir. (Who may invite — owner only vs
+   editors — to be settled in step 1.5; default owner + editors.)
 4. **Favorites/ratings/notes**: stay household-shared (today's behavior) or
    become per-user in phase 1? (Per-user is more correct multi-user, more
    work; doc defers it.)
@@ -424,7 +428,8 @@ because it is the only phase that spends money and handles secrets.
    unlimited while it's family-scale? (Affects rate-limit design only.)
 7. **MCP household selection**: default household only, or `householdId`
    tool argument for multi-household users?
-8. **Viewer role** in phase 1, or owner/editor only?
+8. **Viewer role** — ✅ **DECIDED 2026-12-17: deferred.** Phase 1 ships
+   owner/editor only; viewer role added later if needed.
 9. **Public sharing links** for a collection (anyone-with-link read), or
    named-user sharing only? (Anyone-with-link reintroduces an open surface;
    doc assumes named-only.)
@@ -484,15 +489,19 @@ Rules for every sub-step below:
 ### Phase 1 — Auth + scoping, in 9 sub-steps
 
 **1.1 Decisions + enable Firebase Auth** `[Amir]`
-- Changes: answer blocking §9 questions (9.1 household-first, 9.2 providers,
-  9.3 invite flow, 9.8 viewer role); enable Google sign-in (and email link
-  if chosen) in Firebase console; add web config values.
-- Depends on: this doc approved. Blocks: 1.2–1.4 details.
+- Decisions: ✅ recorded 2026-12-17 — §9.1 household-first confirmed;
+  §9.2 Firebase Auth as IdP, Google first, providers pluggable;
+  §9.3 shareable invite code/link per household; §9.8 viewer role
+  deferred (Phase 1 owner/editor only).
+- Remaining changes: enable Google sign-in in Firebase console; add web
+  config values; confirm authorized domains for the hosted web app.
+- Depends on: this doc approved. Blocks: 1.4 sign-in UI (1.2 code does
+  not depend on console enablement and can proceed in parallel).
 - Verify: test sign-in works against the project (console/Auth emulator or
   a throwaway page); no app behavior changed yet.
 - Breaks/rollback: nothing user-facing; disabling the provider undoes it.
-- Done when: Amir can sign in with Google against `recipe-rack-ighp8` and
-  the §9 answers above are recorded in this doc.
+- Done when: Amir can sign in with Google against `recipe-rack-ighp8`.
+  (Decisions half of this step is done; console enablement pending.)
 
 **1.2 User/household data model + bootstrap endpoint** `[code]`
 - Changes: `users/{uid}`, `households/{id}` shapes (§3.1); idempotent
