@@ -71,7 +71,7 @@ This doc has three parts: **[what's shipped](#-shipped-features)**, **[how it's 
   - **Partial updates** — send only what changes (e.g. `isFavorite: true` or a `rating`); everything else is kept.
   - Full field support: favorites, rating, notes, nutrition, kosher category.
   - `favoritesOnly` search, and tag normalization identical to the web app.
-  - **MCP Apps UI** (hosts that support [MCP Apps](https://mcpui.dev/)) — every tool renders in one interactive page (`ui/recipe-card.html`, kept in sync on both servers): recipe card with favorite toggle (`get_recipe`, and after create/update/import), tappable recipe grid (list/search), meal-plan board (get and after every plan change), suggestion cards (tapping through to a recipe from any of these offers a back button returning to the previous view), aisle-grouped shopping checklist, and a kosher result card. Other hosts get the same JSON text as before.
+  - **MCP Apps UI** (hosts that support [MCP Apps](https://mcpui.dev/)) — every tool renders in one interactive page (`ui/recipe-card.html`, kept in sync on both servers): recipe card with favorite toggle and nutrition when present (`get_recipe`, and after create/update/import), tappable recipe grid (list/search), meal-plan board (get and after every plan change), suggestion cards (tapping through to a recipe from any of these offers a back button returning to the previous view), aisle-grouped shopping checklist, and a kosher result card. Hebrew content renders right-to-left per block (`dir="auto"`). Other hosts get the same JSON text as before.
 - See [`mcp-server/README.md`](mcp-server/README.md) for setup (Claude Code, Claude Desktop, MCP Inspector, Postman).
 
 ### Reliability & compatibility fixes

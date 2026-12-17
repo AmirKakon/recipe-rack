@@ -561,7 +561,7 @@ If there is no recipe, set found to false and leave the other fields empty.
 - instructions: one complete step per array item.
 - cuisines: 1-3 short tags (e.g. "Italian", "Dinner", "Quick").
 - kosherCategory: "meat" (meat/poultry), "dairy" (milk/cheese/butter and no meat), or "pareve" (neither; fish and eggs are pareve). If both meat and dairy appear, choose "meat".
-- prepTime, cookTime, servingSize: as written (e.g. "20 mins", "Serves 4"), or "".
+- prepTime, cookTime: as written (e.g. "20 mins"), or "". servingSize: just the amount (e.g. "4", "4-6", "12 cookies"), without the word "Serves", or "".
 
 ${source}`;
     const schema = {
