@@ -40,13 +40,24 @@ const fakeDb = () => {
     store,
     collection: (name) => ({ doc: (id) => docRef(name, id) }),
     runTransaction: async (fn) => {
+      // Mirror real Firestore: all transaction reads must happen before
+      // any writes, otherwise the SDK throws at runtime.
+      let wrote = false;
       const tx = {
-        get: async (ref) => ({
-          id: ref.id,
-          exists: store.has(ref.path),
-          data: () => structuredClone(store.get(ref.path)),
-        }),
+        get: async (ref) => {
+          if (wrote) {
+            throw new Error(
+              "Firestore transactions require all reads to be executed before all writes."
+            );
+          }
+          return {
+            id: ref.id,
+            exists: store.has(ref.path),
+            data: () => structuredClone(store.get(ref.path)),
+          };
+        },
         set: (ref, data, options) => {
+          wrote = true;
           if (options && options.merge && store.has(ref.path)) {
             store.set(ref.path, { ...store.get(ref.path), ...structuredClone(data) });
           } else {

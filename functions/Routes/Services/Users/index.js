@@ -53,14 +53,8 @@ const createUserService = ({ db, now }) => {
 
       if (userSnap.exists) {
         const user = userSnap.data();
-        const profilePatch = {};
-        if (name && name !== user.displayName) profilePatch.displayName = name;
-        if (email && email !== user.email) profilePatch.email = email;
-        if (picture && picture !== user.photoURL) profilePatch.photoURL = picture;
-        if (Object.keys(profilePatch).length > 0) {
-          tx.set(userRef, profilePatch, { merge: true });
-          Object.assign(user, profilePatch);
-        }
+        // All transaction reads before any writes (Firestore requirement):
+        // read the default household before the profile-refresh write.
         let household = null;
         if (user.defaultHouseholdId) {
           const householdSnap = await tx.get(
@@ -69,6 +63,14 @@ const createUserService = ({ db, now }) => {
           if (householdSnap.exists) {
             household = { id: householdSnap.id, ...householdSnap.data() };
           }
+        }
+        const profilePatch = {};
+        if (name && name !== user.displayName) profilePatch.displayName = name;
+        if (email && email !== user.email) profilePatch.email = email;
+        if (picture && picture !== user.photoURL) profilePatch.photoURL = picture;
+        if (Object.keys(profilePatch).length > 0) {
+          tx.set(userRef, profilePatch, { merge: true });
+          Object.assign(user, profilePatch);
         }
         return { user: { uid, ...user }, household, created: false };
       }
