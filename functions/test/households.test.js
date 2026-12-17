@@ -13,6 +13,22 @@ const {
   ValidationError,
 } = require("../Routes/Services/errors");
 
+
+// Real Firestore set(..., {merge:true}) deep-merges nested maps: omitting a
+// key from a nested map does NOT delete it. The fake must mirror that or
+// removal-by-omission bugs pass tests and fail in production.
+const deepMerge = (target, source) => {
+  const out = { ...target };
+  for (const [k, v] of Object.entries(source)) {
+    out[k] =
+      v && typeof v === "object" && !Array.isArray(v) &&
+      out[k] && typeof out[k] === "object" && !Array.isArray(out[k])
+        ? deepMerge(out[k], v)
+        : structuredClone(v);
+  }
+  return out;
+};
+
 // Minimal in-memory Firestore stand-in with doc get + transactions.
 const fakeDb = () => {
   const store = new Map();
@@ -28,9 +44,13 @@ const fakeDb = () => {
       exists: store.has(this.path),
       data: () => structuredClone(store.get(this.path)),
     }; },
+    async update(data) {
+      if (!store.has(this.path)) throw new Error(`No document to update: ${this.path}`);
+      store.set(this.path, { ...store.get(this.path), ...structuredClone(data) });
+    },
     async set(data, options) {
       if (options && options.merge && store.has(this.path)) {
-        store.set(this.path, { ...store.get(this.path), ...structuredClone(data) });
+        store.set(this.path, deepMerge(store.get(this.path), data));
       } else {
         store.set(this.path, structuredClone(data));
       }
@@ -56,10 +76,15 @@ const fakeDb = () => {
             data: () => structuredClone(store.get(ref.path)),
           };
         },
+        update: (ref, data) => {
+          wrote = true;
+          if (!store.has(ref.path)) throw new Error(`No document to update: ${ref.path}`);
+          store.set(ref.path, { ...store.get(ref.path), ...structuredClone(data) });
+        },
         set: (ref, data, options) => {
           wrote = true;
           if (options && options.merge && store.has(ref.path)) {
-            store.set(ref.path, { ...store.get(ref.path), ...structuredClone(data) });
+            store.set(ref.path, deepMerge(store.get(ref.path), data));
           } else {
             store.set(ref.path, structuredClone(data));
           }
@@ -242,4 +267,26 @@ test("owner removes editor; editor can leave; owner cannot leave or be removed",
   await households.redeemInvite(wife, code);
   await households.leaveHousehold(wife.uid, householdId);
   assert.equal(db.store.get(`households/${householdId}`).members[wife.uid], undefined);
+});
+
+test("regression: removed member disappears from owner's members list", async () => {
+  // Firestore set(..., {merge:true}) deep-merges nested maps, so writing a
+  // members map without the removed uid did not delete them from
+  // household.members — the UI toasted "removed" but the person was still
+  // listed after refresh, while their user doc was already detached.
+  const { db, households, amir, wife, householdId } = await setup();
+  const { code } = await households.createInvite(amir.uid, householdId);
+  await households.redeemInvite(wife, code);
+  await households.removeMember(amir.uid, householdId, wife.uid);
+  const { households: mine } = await households.listMyHouseholds(amir.uid);
+  const view = mine.find((h) => h.id === householdId);
+  assert.equal(view.members.some((m) => m.uid === wife.uid), false);
+  assert.equal(db.store.get(`users/${wife.uid}`).householdIds.includes(householdId), false);
+  // Removing again (e.g. cleaning up a pre-fix half-removal) is a clean 404
+  // once actually gone; a half-removed member still in the map can simply
+  // be removed again after this fix deploys.
+  await assert.rejects(
+    () => households.removeMember(amir.uid, householdId, wife.uid),
+    NotFoundError
+  );
 });
