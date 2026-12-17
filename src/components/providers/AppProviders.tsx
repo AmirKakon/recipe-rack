@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { usePathname } from 'next/navigation';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePersistedRecipes } from '@/hooks/use-persisted-recipes';
+import { AuthProvider, useAuth } from '@/components/providers/AuthProvider';
 
 const HasInAppHistoryContext = createContext(false);
 
@@ -40,11 +41,21 @@ export function AppProviders({ children }: { children: ReactNode }) {
       })
   );
   const hasInAppHistory = useTrackInAppNavigation();
-  usePersistedRecipes(queryClient);
 
   return (
     <QueryClientProvider client={queryClient}>
-      <HasInAppHistoryContext.Provider value={hasInAppHistory}>{children}</HasInAppHistoryContext.Provider>
+      <AuthProvider>
+        <PersistedRecipesScope queryClient={queryClient} />
+        <HasInAppHistoryContext.Provider value={hasInAppHistory}>{children}</HasInAppHistoryContext.Provider>
+      </AuthProvider>
     </QueryClientProvider>
   );
+}
+
+// Persisted recipe cache is scoped to the signed-in user (or anon), so a
+// shared device never shows one account's cached list under another.
+function PersistedRecipesScope({ queryClient }: { queryClient: QueryClient }) {
+  const { user } = useAuth();
+  usePersistedRecipes(queryClient, user === undefined ? undefined : (user?.uid ?? null));
+  return null;
 }

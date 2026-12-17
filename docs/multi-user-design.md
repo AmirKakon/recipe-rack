@@ -532,6 +532,9 @@ Rules for every sub-step below:
   rollback = env flag off / revert.
 - Done when: a few days of logs (or one full family usage cycle) show
   expected auth states and no errors.
+  ✅ Merged 2026-12-17 (PR #12), deployed and verified live: existing
+  routes/MCP unchanged (200s, zero new 401s), fail-open confirmed with an
+  invalid token; observation logs accrue from then on.
 
 **1.4 Web sign-in UI + token plumbing (optional sign-in)** `[both]`
 - Changes: sign-in/out UI, token-attaching fetch wrapper, TanStack Query

@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, Utensils, Lightbulb, ShoppingCart, CalendarDays } from 'lucide-react';
+import { AuthButton } from '@/components/layout/AuthButton';
 
 interface HeaderProps {
   onAddRecipeClick: () => void;
@@ -42,6 +43,7 @@ export function Header({ onAddRecipeClick, onSuggestRecipeClick, onShoppingListC
             <PlusCircle className="mr-2 h-5 w-5" />
             Add Recipe
           </Button>
+          <AuthButton />
         </div>
       </div>
     </header>

@@ -26,3 +26,22 @@ env:
     secret: QRGANIZE_UUID
     availability:
       - RUNTIME
+  # Firebase web config for optional Google sign-in (Phase 1 step 1.4).
+  # Public client config (not secrets). Copy from Firebase console >
+  # Project settings > Your apps > Web app (register one if none exists),
+  # then uncomment and fill in. Until set, sign-in UI stays hidden and the
+  # app works exactly as before. Also confirm authorized domains in
+  # Authentication > Settings include:
+  #   studio--recipe-rack-ighp8.us-central1.hosted.app, localhost
+  # - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+  #   value: REPLACE_ME
+  #   availability: [BUILD, RUNTIME]
+  # - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+  #   value: REPLACE_ME
+  #   availability: [BUILD, RUNTIME]
+  # - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+  #   value: recipe-rack-ighp8.firebaseapp.com
+  #   availability: [BUILD, RUNTIME]
+  # - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+  #   value: recipe-rack-ighp8
+  #   availability: [BUILD, RUNTIME]
