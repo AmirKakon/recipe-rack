@@ -239,16 +239,31 @@ const createHouseholdService = ({ db, now, nowMs, randomCode, bootstrapUser }) =
     });
   };
 
-  const detachUserFromHousehold = async (tx, uid, householdId) => {
-    const userSnap = await tx.get(userRef(uid));
-    if (!userSnap.exists) return;
-    const user = userSnap.data();
-    const householdIds = (user.householdIds || []).filter((id) => id !== householdId);
-    const patch = { householdIds };
-    if (user.defaultHouseholdId === householdId) {
-      patch.defaultHouseholdId = householdIds[0] || null;
-    }
-    tx.set(userRef(uid), patch, { merge: true });
+  // Remove a member and detach their user doc in one transaction.
+  // Firestore requires every transaction read before any write, so both
+  // docs are read first and only then written (reading the user doc after
+  // writing the household doc threw at runtime — the remove-member 500).
+  const removeMembership = async (memberUid, householdId) => {
+    await db.runTransaction(async (tx) => {
+      const householdSnap = await tx.get(householdRef(householdId));
+      const userSnap = await tx.get(userRef(memberUid));
+
+      const members = { ...((householdSnap.data() || {}).members || {}) };
+      delete members[memberUid];
+      tx.set(householdRef(householdId), { members }, { merge: true });
+
+      if (userSnap.exists) {
+        const user = userSnap.data();
+        const householdIds = (user.householdIds || []).filter(
+          (id) => id !== householdId
+        );
+        const patch = { householdIds };
+        if (user.defaultHouseholdId === householdId) {
+          patch.defaultHouseholdId = householdIds[0] || null;
+        }
+        tx.set(userRef(memberUid), patch, { merge: true });
+      }
+    });
   };
 
   // Owner removes an editor. Owners cannot be removed (ownership transfer
@@ -261,13 +276,7 @@ const createHouseholdService = ({ db, now, nowMs, randomCode, bootstrapUser }) =
     if (targetRole === ROLES.OWNER) {
       throw new ValidationError("The household owner cannot be removed.");
     }
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(householdRef(householdId));
-      const members = { ...(snap.data().members || {}) };
-      delete members[memberUid];
-      tx.set(householdRef(householdId), { members }, { merge: true });
-      await detachUserFromHousehold(tx, memberUid, householdId);
-    });
+    await removeMembership(memberUid, householdId);
     return { removed: memberUid };
   };
 
@@ -280,13 +289,7 @@ const createHouseholdService = ({ db, now, nowMs, randomCode, bootstrapUser }) =
         "The owner cannot leave their household yet. Remove members or keep the household."
       );
     }
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(householdRef(householdId));
-      const members = { ...(snap.data().members || {}) };
-      delete members[uid];
-      tx.set(householdRef(householdId), { members }, { merge: true });
-      await detachUserFromHousehold(tx, uid, householdId);
-    });
+    await removeMembership(uid, householdId);
     return { left: householdId };
   };
 
