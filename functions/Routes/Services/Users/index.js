@@ -141,6 +141,8 @@ const verifyBearerToken = async (authorizationHeader, verifyIdToken) => {
     email: decoded.email || null,
     name: decoded.name || null,
     picture: decoded.picture || null,
+    provider:
+      (decoded.firebase && decoded.firebase.sign_in_provider) || null,
   };
 };
 

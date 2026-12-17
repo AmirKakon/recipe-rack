@@ -493,15 +493,16 @@ Rules for every sub-step below:
   §9.2 Firebase Auth as IdP, Google first, providers pluggable;
   §9.3 shareable invite code/link per household; §9.8 viewer role
   deferred (Phase 1 owner/editor only).
-- Remaining changes: enable Google sign-in in Firebase console; add web
-  config values; confirm authorized domains for the hosted web app.
+- Remaining changes: ✅ Google sign-in enabled in Firebase console
+  2026-12-17 (support email pppchevy@gmail.com); web config values +
+  authorized domains confirmed as part of step 1.4.
 - Depends on: this doc approved. Blocks: 1.4 sign-in UI (1.2 code does
   not depend on console enablement and can proceed in parallel).
 - Verify: test sign-in works against the project (console/Auth emulator or
   a throwaway page); no app behavior changed yet.
 - Breaks/rollback: nothing user-facing; disabling the provider undoes it.
 - Done when: Amir can sign in with Google against `recipe-rack-ighp8`.
-  (Decisions half of this step is done; console enablement pending.)
+  ✅ Done 2026-12-17 (decisions recorded; Google provider enabled).
 
 **1.2 User/household data model + bootstrap endpoint** `[code]`
 - Changes: `users/{uid}`, `households/{id}` shapes (§3.1); idempotent
@@ -513,6 +514,9 @@ Rules for every sub-step below:
   manual call with Amir's real ID token creates exactly one user + household.
 - Breaks/rollback: purely additive collections/endpoints; revert PR.
 - Done when: bootstrap works in prod for Amir, existing app untouched.
+  ✅ Merged 2026-12-17 (PR #11), deployed and verified live (401 without
+  token, existing MCP/API unchanged); real-token bootstrap gate completes
+  with the sign-in UI in step 1.4.
 
 **1.3 Auth middleware in log-only mode** `[code]`
 - Changes: Express middleware verifying `Authorization: Bearer` ID tokens
