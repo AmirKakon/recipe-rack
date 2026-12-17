@@ -113,13 +113,17 @@ test("default household name", () => {
 test("verifyBearerToken parses and validates", async () => {
   const verify = async (token) => {
     if (token !== "good") throw new Error("bad token");
-    return { uid: "u1", email: "a@x.com", name: "Amir", picture: null };
+    return {
+      uid: "u1", email: "a@x.com", name: "Amir", picture: null,
+      firebase: { sign_in_provider: "google.com" },
+    };
   };
   assert.deepEqual(await verifyBearerToken("Bearer good", verify), {
     uid: "u1",
     email: "a@x.com",
     name: "Amir",
     picture: null,
+    provider: "google.com",
   });
   await assert.rejects(() => verifyBearerToken(undefined, verify), ValidationError);
   await assert.rejects(() => verifyBearerToken("Basic good", verify), ValidationError);
