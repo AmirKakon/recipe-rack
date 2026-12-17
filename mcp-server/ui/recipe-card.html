@@ -56,15 +56,38 @@
   .checklist input { flex: none; }
   .checklist .done { color: var(--muted); text-decoration: line-through; }
   .for { color: var(--muted); font-size: 12px; }
+  /* Long unbroken words (URLs, German compounds, pasted text) must not overflow. */
+  h1, h2, li, .notes, .chip, .tile .title, .tile .sub, .meal, .notice, .meta span { overflow-wrap: anywhere; hyphens: auto; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  h1[tabindex="-1"]:focus { outline: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .photo-fallback { display: flex; align-items: center; justify-content: center; min-height: 96px; border: 1px dashed var(--line); border-radius: 10px; margin-bottom: 12px; color: var(--muted); background: var(--chip); font-size: 13px; padding: 12px; text-align: center; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; }
+  button.primary { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; font: inherit; font-weight: 600; }
+  button.primary:disabled { opacity: .6; cursor: default; }
+  button.small { border: 1px solid var(--line); background: var(--chip); color: var(--fg); border-radius: 8px; padding: 2px 10px; cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
+  button.small:hover { border-color: var(--accent); color: var(--accent); }
+  button.small.danger:hover { border-color: #cf222e; color: #cf222e; }
+  button.small:disabled { opacity: .6; cursor: default; }
+  .filter { width: 100%; margin-top: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
+  .meal .grow { flex: 1; min-width: 0; }
+  .meal-actions { display: flex; gap: 6px; flex: none; }
+  .meal-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .meal-edit input, .meal-edit select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+  .source { font-size: 12px; margin-bottom: 8px; }
+  .source a { color: var(--accent); }
   .badge { display: inline-block; border-radius: 999px; padding: 2px 12px; font-weight: 600; text-transform: capitalize; background: var(--chip); border: 1px solid var(--accent); color: var(--accent); }
 </style>
 </head>
 <body>
 <div class="card" id="root"><p class="msg">Waiting for Recipe Rack…</p></div>
+<div class="sr-only" id="live" role="status" aria-live="polite"></div>
 
 <script type="module">/*APP_BUNDLE*/</script>
 <script type="module">
 const root = document.getElementById('root');
+const live = document.getElementById('live');
+const announce = (message) => { if (live) live.textContent = message; };
 const app = new window.__McpApp({ name: 'recipe-rack-recipe-card', version: '1.0.0' }, {}, { autoResize: true });
 
 function el(tag, props = {}, children = []) {
@@ -72,6 +95,7 @@ function el(tag, props = {}, children = []) {
   for (const [key, value] of Object.entries(props)) {
     if (key === 'class') node.className = value;
     else if (key === 'text') node.textContent = value;
+    else if (key === 'value' || key === 'checked') node[key] = value;
     else node.setAttribute(key, value);
   }
   for (const child of children) node.append(child);
@@ -131,7 +155,7 @@ const BACK_LABELS = {
 function goBack() {
   const previous = viewStack.pop();
   if (!previous) return;
-  render(previous.data);
+  render(previous.data, { focusHeading: false });
   requestAnimationFrame(() => window.scrollTo(0, previous.scrollY));
 }
 
@@ -164,7 +188,7 @@ async function openRecipe(id, button) {
 
 function recipeTile(recipe) {
   const sub = [asText(recipe.kosherCategory), ...asTags(recipe.cuisines)].filter(Boolean).join(' · ');
-  const tile = el('button', { class: 'tile', type: 'button' }, [
+  const tile = el('button', { class: 'tile', type: 'button', 'aria-label': `Open ${asText(recipe.title) || 'untitled recipe'}` }, [
     el('div', { class: 'title', dir: 'auto', text: `${recipe.isFavorite ? '★ ' : ''}${asText(recipe.title) || 'Untitled recipe'}` }),
     ...(sub ? [el('div', { class: 'sub', dir: 'auto', text: sub })] : []),
   ]);
@@ -175,13 +199,50 @@ function recipeTile(recipe) {
 function renderRecipeList(data) {
   const recipes = asObjects(data.recipes);
   const frag = document.createDocumentFragment();
-  frag.append(el('h1', { text: recipes.length === 1 ? '1 recipe' : `${recipes.length} recipes` }));
-  if (!recipes.length) frag.append(el('p', { class: 'msg', text: 'No recipes found.' }));
-  else frag.append(el('div', { class: 'grid' }, recipes.map(recipeTile)));
+  const heading = el('h1', { tabindex: '-1' });
+  const grid = el('div', { class: 'grid' });
+  const empty = el('p', { class: 'msg', hidden: '' });
+  const matches = (recipe, query) =>
+    !query ||
+    [asText(recipe.title), asText(recipe.kosherCategory), ...asTags(recipe.cuisines)]
+      .join(' ')
+      .toLowerCase()
+      .includes(query);
+  // Filtering re-renders only the grid, so typing keeps focus, scroll
+  // position, and the back-stack exactly as they were. The query is kept on
+  // the view data so going back from a recipe restores the filtered list.
+  const applyFilter = (rawQuery) => {
+    const query = asText(rawQuery).trim().toLowerCase();
+    data._filter = rawQuery;
+    const shown = recipes.filter((recipe) => matches(recipe, query));
+    heading.textContent = query
+      ? `${shown.length} of ${recipes.length} ${recipes.length === 1 ? 'recipe' : 'recipes'}`
+      : recipes.length === 1
+        ? '1 recipe'
+        : `${recipes.length} recipes`;
+    grid.replaceChildren(...shown.map(recipeTile));
+    empty.hidden = shown.length > 0;
+    empty.textContent = recipes.length ? 'No recipes match your filter.' : 'No recipes found.';
+    if (query) announce(`${shown.length} recipes match your filter.`);
+  };
+  frag.append(heading);
+  if (recipes.length > 1) {
+    const filter = el('input', {
+      class: 'filter',
+      type: 'search',
+      placeholder: 'Filter by title or tag…',
+      'aria-label': 'Filter recipes by title or tag',
+      value: asText(data._filter),
+    });
+    filter.addEventListener('input', () => applyFilter(filter.value));
+    frag.append(filter);
+  }
+  frag.append(grid, empty);
   root.replaceChildren(frag);
+  applyFilter(asText(data._filter));
 }
 
-function renderRecipe(recipe, notice) {
+function renderRecipe(recipe, notice, options = {}) {
   recipe = recipe && typeof recipe === 'object' ? recipe : {};
   const steps = asList(recipe.instructions).map(asText).filter(Boolean);
   const ingredients = asIngredients(recipe.ingredients);
@@ -192,17 +253,37 @@ function renderRecipe(recipe, notice) {
     back.addEventListener('click', goBack);
     frag.append(back);
   }
-  if (notice) frag.append(el('div', { class: 'notice', text: notice }));
+  if (notice) frag.append(el('div', { class: 'notice', role: 'status', text: notice }));
 
-  if (recipe.imageUrl && isHttps(recipe.imageUrl)) {
-    frag.append(el('img', { class: 'photo', src: recipe.imageUrl, alt: '', referrerpolicy: 'no-referrer' }));
+  // Only https photos are loaded (mixed content / tracking); anything else,
+  // and photos that fail to load, get a visible placeholder instead of a
+  // silently missing or broken image.
+  if (recipe.imageUrl) {
+    const fallback = () =>
+      el('div', { class: 'photo-fallback', role: 'img', 'aria-label': 'Recipe photo unavailable', text: '📷 Photo unavailable' });
+    if (isHttps(recipe.imageUrl)) {
+      const photo = el('img', {
+        class: 'photo',
+        src: recipe.imageUrl,
+        alt: asText(recipe.title) ? `Photo of ${asText(recipe.title)}` : '',
+        referrerpolicy: 'no-referrer',
+      });
+      photo.addEventListener('error', () => photo.replaceWith(fallback()), { once: true });
+      frag.append(photo);
+    } else {
+      frag.append(fallback());
+    }
+  }
+  if (recipe.sourceUrl && isHttps(recipe.sourceUrl)) {
+    const link = el('a', { href: recipe.sourceUrl, target: '_blank', rel: 'noopener noreferrer', text: 'Original source ↗' });
+    frag.append(el('div', { class: 'source' }, [link]));
   }
 
-  const head = [el('h1', { dir: 'auto', text: asText(recipe.title) || 'Untitled recipe' })];
-  const errLine = el('div', { class: 'err', hidden: '' });
+  const head = [el('h1', { dir: 'auto', tabindex: '-1', text: asText(recipe.title) || 'Untitled recipe' })];
+  const errLine = el('div', { class: 'err', role: 'alert', hidden: '' });
   // Unsaved previews (import_recipe_from_url) have no id yet, so no favorite toggle.
   if (recipe.id) {
-    const fav = el('button', { class: 'fav', type: 'button', 'aria-pressed': String(!!recipe.isFavorite), text: recipe.isFavorite ? '★ Favorite' : '☆ Favorite' });
+    const fav = el('button', { class: 'fav', type: 'button', 'aria-pressed': String(!!recipe.isFavorite), 'aria-label': recipe.isFavorite ? 'Remove from favorites' : 'Add to favorites', text: recipe.isFavorite ? '★ Favorite' : '☆ Favorite' });
     fav.addEventListener('click', async () => {
       const next = fav.getAttribute('aria-pressed') !== 'true';
       fav.disabled = true;
@@ -217,7 +298,9 @@ function renderRecipe(recipe, notice) {
           if (listed) listed.isFavorite = next;
         }
         fav.setAttribute('aria-pressed', String(next));
+        fav.setAttribute('aria-label', next ? 'Remove from favorites' : 'Add to favorites');
         fav.textContent = next ? '★ Favorite' : '☆ Favorite';
+        announce(next ? 'Added to favorites.' : 'Removed from favorites.');
       } catch {
         errLine.textContent = 'Could not update favorite.';
         errLine.hidden = false;
@@ -228,6 +311,50 @@ function renderRecipe(recipe, notice) {
     head.push(fav);
   }
   frag.append(el('div', { class: 'head' }, head), errLine);
+
+  // Unsaved preview (import_recipe_from_url): offer to save it right here.
+  // Hosts/servers without create_recipe simply surface the tool error.
+  const isUnsavedPreview = options.unsaved || (!recipe.id && (ingredients.length || steps.length));
+  if (isUnsavedPreview) {
+    const save = el('button', { class: 'primary', type: 'button', text: 'Save to Recipe Rack' });
+    let saving = false;
+    save.addEventListener('click', async () => {
+      if (saving) return; // double-tap guard: one create per preview
+      saving = true;
+      save.disabled = true;
+      save.textContent = 'Saving…';
+      errLine.hidden = true;
+      const args = {
+        title: asText(recipe.title) || 'Untitled recipe',
+        ingredients: ingredients.map((i) => ({ name: i.name, quantity: i.quantity || '' })),
+        instructions: steps,
+        cuisines: asTags(recipe.cuisines),
+      };
+      if (['meat', 'dairy', 'pareve'].includes(recipe.kosherCategory)) args.kosherCategory = recipe.kosherCategory;
+      for (const field of ['prepTime', 'cookTime', 'servingSize', 'notes']) {
+        if (asText(recipe[field]).trim()) args[field] = asText(recipe[field]);
+      }
+      if (recipe.imageUrl && isHttps(recipe.imageUrl)) args.imageUrl = recipe.imageUrl;
+      try {
+        const result = await app.callServerTool({ name: 'create_recipe', arguments: args });
+        if (result.isError) throw new Error(resultText(result) || 'save failed');
+        announce('Recipe saved to Recipe Rack.');
+        if (result.structuredContent) {
+          render(result.structuredContent);
+          window.scrollTo(0, 0);
+        } else {
+          save.textContent = 'Saved ✓';
+        }
+      } catch (err) {
+        saving = false;
+        save.disabled = false;
+        save.textContent = 'Save to Recipe Rack';
+        errLine.textContent = `Could not save this recipe. ${asText(err?.message).replace(/^Error:\s*/i, '')}`.trim();
+        errLine.hidden = false;
+      }
+    });
+    frag.append(el('div', { class: 'actions' }, [save]));
+  }
 
   const tags = [asText(recipe.kosherCategory), ...asTags(recipe.cuisines)].filter(Boolean);
   if (tags.length) frag.append(el('div', { class: 'chips' }, tags.map((t) => el('span', { class: 'chip', dir: 'auto', text: t }))));
@@ -277,14 +404,136 @@ const dayLabel = (date) => {
 
 function renderMealPlan(data) {
   const frag = document.createDocumentFragment();
-  if (data.notice) frag.append(el('div', { class: 'notice', text: data.notice }));
-  frag.append(el('h1', { text: 'Meal plan' }));
+  if (data.notice) frag.append(el('div', { class: 'notice', role: 'status', text: data.notice }));
+  frag.append(el('h1', { tabindex: '-1', text: 'Meal plan' }));
+  const errLine = el('div', { class: 'err', role: 'alert', hidden: '' });
+  frag.append(errLine);
+  const showError = (message) => {
+    errLine.textContent = message;
+    errLine.hidden = false;
+  };
   const entries = asObjects(data.entries).sort(
     (a, b) => asText(a.date).localeCompare(asText(b.date)) || (MEAL_ORDER[a.mealType] ?? 9) - (MEAL_ORDER[b.mealType] ?? 9)
   );
   if (!entries.length) {
     frag.append(el('p', { class: 'msg', text: 'Nothing planned yet.' }));
   }
+
+  // After a successful edit/remove the server returns the refreshed board;
+  // render that. If it doesn't, update the local view so it stays truthful.
+  const applyBoard = (result, localUpdate, announcement) => {
+    announce(announcement);
+    if (result?.structuredContent?.kind === 'meal-plan') {
+      render(result.structuredContent, { focusHeading: false });
+    } else {
+      localUpdate();
+      render({ ...data, entries: data.entries, notice: announcement }, { focusHeading: false });
+    }
+  };
+
+  const mealRow = (entry) => {
+    const title = asText(entry.recipeTitle) || asText(entry.recipeId) || 'Untitled recipe';
+    const when = `${dayLabel(entry.date)} ${asText(entry.mealType)}`.trim();
+    let titleNode = el('span', { class: 'grow', dir: 'auto', text: title });
+    if (entry.recipeId) {
+      titleNode = el('button', { class: 'link grow', type: 'button', dir: 'auto', 'aria-label': `Open ${title}`, text: title });
+      titleNode.addEventListener('click', () => openRecipe(entry.recipeId, titleNode));
+    }
+    const row = el('div', { class: 'meal' }, [el('span', { class: 'slot', text: asText(entry.mealType) }), titleNode]);
+    if (!entry.id) return row;
+
+    const actions = el('span', { class: 'meal-actions' });
+    const editBtn = el('button', { class: 'small', type: 'button', 'aria-label': `Edit ${title} on ${when}`, text: 'Edit' });
+    const removeBtn = el('button', { class: 'small danger', type: 'button', 'aria-label': `Remove ${title} on ${when}`, text: 'Remove' });
+    actions.append(editBtn, removeBtn);
+    row.append(actions);
+
+    // Inline confirmation (window.confirm is unreliable inside MCP hosts).
+    removeBtn.addEventListener('click', () => {
+      const confirmBtn = el('button', { class: 'small danger', type: 'button', 'aria-label': `Confirm removing ${title} on ${when}`, text: 'Confirm remove' });
+      const cancelBtn = el('button', { class: 'small', type: 'button', text: 'Cancel' });
+      actions.replaceChildren(confirmBtn, cancelBtn);
+      confirmBtn.focus();
+      cancelBtn.addEventListener('click', () => {
+        actions.replaceChildren(editBtn, removeBtn);
+        removeBtn.focus();
+      });
+      confirmBtn.addEventListener('click', async () => {
+        confirmBtn.disabled = true;
+        cancelBtn.disabled = true;
+        errLine.hidden = true;
+        try {
+          const result = await app.callServerTool({ name: 'delete_meal_plan_entry', arguments: { id: entry.id } });
+          if (result.isError) throw new Error(resultText(result) || 'remove failed');
+          applyBoard(
+            result,
+            () => { data.entries = asObjects(data.entries).filter((e) => e.id !== entry.id); },
+            `Removed ${title} from ${when}.`
+          );
+        } catch {
+          confirmBtn.disabled = false;
+          cancelBtn.disabled = false;
+          showError(`Could not remove ${title}.`);
+        }
+      });
+    });
+
+    editBtn.addEventListener('click', () => {
+      const dateInput = el('input', { type: 'date', value: asText(entry.date), 'aria-label': `Date for ${title}` });
+      const mealSelect = el('select', { 'aria-label': `Meal for ${title}` },
+        ['breakfast', 'lunch', 'dinner'].map((meal) =>
+          el('option', { value: meal, ...(meal === entry.mealType ? { selected: '' } : {}), text: meal[0].toUpperCase() + meal.slice(1) })));
+      const recipeSelect = el('select', { 'aria-label': `Recipe for ${when}` },
+        [el('option', { value: asText(entry.recipeId), dir: 'auto', text: title })]);
+      const saveBtn = el('button', { class: 'small', type: 'button', text: 'Save' });
+      const cancelBtn = el('button', { class: 'small', type: 'button', text: 'Cancel' });
+      const form = el('div', { class: 'meal-edit' }, [dateInput, mealSelect, recipeSelect, saveBtn, cancelBtn]);
+      row.replaceWith(form);
+      dateInput.focus();
+      // Populate the recipe picker from the collection; if that fails the
+      // current recipe stays selected and date/meal edits still work.
+      app.callServerTool({ name: 'list_recipes', arguments: {} })
+        .then((result) => {
+          const recipes = asObjects(result?.structuredContent?.recipes);
+          if (!recipes.length) return;
+          recipeSelect.replaceChildren(...recipes.map((r) =>
+            el('option', { value: asText(r.id), dir: 'auto', ...(r.id === entry.recipeId ? { selected: '' } : {}), text: asText(r.title) || 'Untitled recipe' })));
+        })
+        .catch(() => {});
+      cancelBtn.addEventListener('click', () => {
+        form.replaceWith(mealRow(entry));
+      });
+      saveBtn.addEventListener('click', async () => {
+        const changes = {};
+        if (dateInput.value && dateInput.value !== entry.date) changes.date = dateInput.value;
+        if (mealSelect.value !== entry.mealType) changes.mealType = mealSelect.value;
+        if (recipeSelect.value && recipeSelect.value !== entry.recipeId) changes.recipeId = recipeSelect.value;
+        if (!Object.keys(changes).length) {
+          form.replaceWith(mealRow(entry));
+          return;
+        }
+        saveBtn.disabled = true;
+        cancelBtn.disabled = true;
+        errLine.hidden = true;
+        try {
+          const result = await app.callServerTool({ name: 'update_meal_plan_entry', arguments: { id: entry.id, ...changes } });
+          if (result.isError) throw new Error(resultText(result) || 'update failed');
+          applyBoard(
+            result,
+            () => { Object.assign(entry, changes); },
+            `Updated ${title} on ${when}.`
+          );
+        } catch {
+          saveBtn.disabled = false;
+          cancelBtn.disabled = false;
+          showError(`Could not update ${title}.`);
+        }
+      });
+    });
+
+    return row;
+  };
+
   let currentDay = null;
   let daySection = null;
   for (const entry of entries) {
@@ -293,20 +542,14 @@ function renderMealPlan(data) {
       daySection = el('div', { class: 'day' }, [el('h2', { text: dayLabel(entry.date) })]);
       frag.append(daySection);
     }
-    const title = asText(entry.recipeTitle) || asText(entry.recipeId) || 'Untitled recipe';
-    let titleNode = el('span', { dir: 'auto', text: title });
-    if (entry.recipeId) {
-      titleNode = el('button', { class: 'link', type: 'button', dir: 'auto', text: title });
-      titleNode.addEventListener('click', () => openRecipe(entry.recipeId, titleNode));
-    }
-    daySection.append(el('div', { class: 'meal' }, [el('span', { class: 'slot', text: asText(entry.mealType) }), titleNode]));
+    daySection.append(mealRow(entry));
   }
   root.replaceChildren(frag);
 }
 
 function renderSuggestions(data) {
   const frag = document.createDocumentFragment();
-  frag.append(el('h1', { text: 'Suggestions' }));
+  frag.append(el('h1', { tabindex: '-1', text: 'Suggestions' }));
   if (data.overallReasoning) frag.append(el('p', { class: 'notes', dir: 'auto', text: asText(data.overallReasoning) }));
   const tiles = asObjects(data.suggestions).map((s) => {
     const children = [
@@ -315,7 +558,7 @@ function renderSuggestions(data) {
       ...(s.reasoning ? [el('div', { class: 'sub', dir: 'auto', text: asText(s.reasoning) })] : []),
     ];
     if (s.type === 'existing' && s.id) {
-      const tile = el('button', { class: 'tile', type: 'button' }, children);
+      const tile = el('button', { class: 'tile', type: 'button', 'aria-label': `Open ${asText(s.title) || 'untitled recipe'}` }, children);
       tile.addEventListener('click', () => openRecipe(s.id, tile));
       return tile;
     }
@@ -328,7 +571,7 @@ function renderSuggestions(data) {
 
 function renderShoppingList(data) {
   const frag = document.createDocumentFragment();
-  frag.append(el('h1', { text: 'Shopping list' }));
+  frag.append(el('h1', { tabindex: '-1', text: 'Shopping list' }));
   const groups = asObjects(data.groups);
   for (const group of groups) {
     frag.append(el('h2', { dir: 'auto', text: asText(group.aisle) || 'Other' }));
@@ -344,7 +587,7 @@ function renderShoppingList(data) {
         item.name,
         ...(forRecipes.length ? [el('span', { class: 'for', text: ` — ${forRecipes.join(', ')}` })] : []),
       ]);
-      const checkbox = el('input', { type: 'checkbox' });
+      const checkbox = el('input', { type: 'checkbox', 'aria-label': `Mark ${item.name} as bought` });
       checkbox.addEventListener('change', () => label.classList.toggle('done', checkbox.checked));
       return el('li', {}, [el('label', {}, [checkbox, label])]);
     });
@@ -356,7 +599,7 @@ function renderShoppingList(data) {
 
 function renderKosher(data) {
   const frag = document.createDocumentFragment();
-  frag.append(el('h1', { dir: 'auto', text: asText(data.title) || 'Kosher category' }));
+  frag.append(el('h1', { dir: 'auto', tabindex: '-1', text: asText(data.title) || 'Kosher category' }));
   frag.append(el('div', { class: 'chips' }, [el('span', { class: 'badge', text: asText(data.category) || 'unknown' })]));
   if (data.reasoning) frag.append(el('p', { class: 'notes', dir: 'auto', text: asText(data.reasoning) }));
   root.replaceChildren(frag);
@@ -364,26 +607,31 @@ function renderKosher(data) {
 
 function renderNotice(data) {
   const frag = document.createDocumentFragment();
-  frag.append(el('h1', { dir: 'auto', text: asText(data.title) || 'Done' }));
+  frag.append(el('h1', { dir: 'auto', tabindex: '-1', text: asText(data.title) || 'Done' }));
   if (data.message) frag.append(el('p', { class: 'notes', dir: 'auto', text: asText(data.message) }));
   root.replaceChildren(frag);
 }
 
 // Dispatch on the structuredContent shape each tool returns. A bare recipe
 // object (get_recipe, unchanged from the first MCP Apps release) has no `kind`.
-function render(data) {
+function render(data, options = {}) {
   data = data && typeof data === 'object' ? data : {};
   currentData = data;
+  const done = () => {
+    // Move focus to the new view's heading so keyboard/screen-reader users
+    // land at the top of what changed (skipped when restoring scroll/filter).
+    if (options.focusHeading !== false) root.querySelector('h1[tabindex="-1"]')?.focus({ preventScroll: true });
+  };
   switch (data?.kind) {
-    case 'recipe-list': return renderRecipeList(data);
-    case 'recipe': return renderRecipe(data.recipe || {}, data.notice);
-    case 'meal-plan': return renderMealPlan(data);
-    case 'suggestions': return renderSuggestions(data);
-    case 'shopping-list': return renderShoppingList(data);
-    case 'kosher': return renderKosher(data);
-    case 'notice': return renderNotice(data);
+    case 'recipe-list': renderRecipeList(data); return done();
+    case 'recipe': renderRecipe(data.recipe || {}, data.notice, { unsaved: !!data.unsaved }); return done();
+    case 'meal-plan': renderMealPlan(data); return done();
+    case 'suggestions': renderSuggestions(data); return done();
+    case 'shopping-list': renderShoppingList(data); return done();
+    case 'kosher': renderKosher(data); return done();
+    case 'notice': renderNotice(data); return done();
     default:
-      if (data.title || data.id || data.ingredients || data.instructions) return renderRecipe(data);
+      if (data.title || data.id || data.ingredients || data.instructions) { renderRecipe(data); return done(); }
       root.replaceChildren(el('p', { class: 'msg', text: 'Nothing to show.' }));
   }
 }
