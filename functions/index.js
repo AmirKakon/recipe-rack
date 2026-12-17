@@ -11,6 +11,7 @@ app.use(createAuthObservationMiddleware({ logger }));
 require("./Routes/Controllers/Recipes");
 require("./Routes/Controllers/MealPlan");
 require("./Routes/Controllers/Users");
+require("./Routes/Controllers/Households");
 require("./Routes/Controllers/Mcp");
 
 // Export the main app

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { LogIn, LogOut } from 'lucide-react';
+import Link from 'next/link';
+import { LogIn, LogOut, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -100,6 +101,12 @@ export function AuthButton() {
           </div>
         ) : null}
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/household" aria-label="Household">
+            <Users className="mr-2 h-4 w-4" />
+            Household
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem
           disabled={busy}
           aria-label="Sign out"

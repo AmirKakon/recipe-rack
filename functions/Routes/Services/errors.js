@@ -12,6 +12,13 @@ class ConflictError extends Error {
   }
 }
 
+class ForbiddenError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ForbiddenError";
+  }
+}
+
 class ValidationError extends Error {
   constructor(message) {
     super(message);
@@ -22,6 +29,7 @@ class ValidationError extends Error {
 const STATUS_BY_ERROR = [
   [NotFoundError, 404],
   [ConflictError, 409],
+  [ForbiddenError, 403],
   [ValidationError, 400],
 ];
 
@@ -33,4 +41,4 @@ const sendServiceError = (res, error, fallbackMessage, logger) => {
   return res.status(500).send(fallbackMessage);
 };
 
-module.exports = { NotFoundError, ConflictError, ValidationError, sendServiceError };
+module.exports = { NotFoundError, ConflictError, ForbiddenError, ValidationError, sendServiceError };

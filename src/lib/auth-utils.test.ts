@@ -37,3 +37,21 @@ test('bootstrap runs once per uid per session', () => {
   assert.equal(shouldBootstrap('uid-a', done), false);
   assert.equal(shouldBootstrap('uid-b', done), true);
 });
+
+import { inviteCodeFromSearch, buildInviteLink } from './invite-utils.ts';
+
+test('invite code parsing accepts real codes and rejects junk', () => {
+  const code = 'aB3-_x'.repeat(7) + 'a'; // 43-char base64url shape
+  assert.equal(inviteCodeFromSearch(`?code=${code}`), code);
+  assert.equal(inviteCodeFromSearch(''), null);
+  assert.equal(inviteCodeFromSearch('?code=short'), null);
+  assert.equal(inviteCodeFromSearch('?code=has%20spaces%20in%20it%20padding'), null);
+  assert.equal(inviteCodeFromSearch(`?code=${'x'.repeat(201)}`), null);
+});
+
+test('invite link building', () => {
+  assert.equal(
+    buildInviteLink('https://example.com/', 'abc123'),
+    'https://example.com/join?code=abc123'
+  );
+});

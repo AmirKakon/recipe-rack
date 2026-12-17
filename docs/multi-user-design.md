@@ -565,6 +565,14 @@ Rules for every sub-step below:
   until enforcement (1.8), so no access changes yet.
 - Done when: **every current family user is a household member and has
   signed in at least once.** This is the hard gate for enforcement.
+  🔨 Code done 2026-12-17 (PR for step 1.5): shareable invite link per
+  household (high-entropy code, hashed at rest, shown once, 7-day expiry,
+  owner create/regenerate/revoke — owner-only rather than the §9.3
+  owner+editors default, tighten-able later), join flow with pending-code
+  completion across sign-in, member list/remove/leave, household rename.
+  Joining keeps any existing solo household and makes the joined household
+  the default. **Gate still open: family onboarding (everyone a member +
+  signed in once) must complete before 1.8.**
 
 **1.6 Migration backfill (additive) + count verification** `[both]`
 - Changes: backfill script (§3.5 step 1) with dry-run mode: stamp

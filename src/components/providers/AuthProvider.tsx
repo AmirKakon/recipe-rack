@@ -23,6 +23,9 @@ import { getFirebaseAuth, isFirebaseAuthConfigured } from '@/lib/firebase-client
 import { setIdTokenProvider } from '@/lib/api-fetch';
 import { RECIPE_API_BASE_URL } from '@/lib/recipes-api';
 import { isIdentityTransition, shouldBootstrap } from '@/lib/auth-utils';
+import { PENDING_INVITE_KEY } from '@/lib/invite-utils';
+import { redeemInvite } from '@/lib/household-api';
+import { toast } from '@/hooks/use-toast';
 
 export interface AuthState {
   /** null = signed out (or auth not configured); undefined = still loading. */
@@ -89,7 +92,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .then((res) => {
             if (res.ok && nextUid) bootstrappedUidsRef.current.add(nextUid);
           })
-          .catch(() => {});
+          .catch(() => {})
+          .then(() => {
+            // Step 1.5: complete a pending invite join after sign-in
+            // (the /join page stores the code before prompting sign-in).
+            let pending: string | null = null;
+            try {
+              pending = sessionStorage.getItem(PENDING_INVITE_KEY);
+            } catch {}
+            if (!pending) return;
+            return redeemInvite(pending)
+              .then((result) => {
+                try {
+                  sessionStorage.removeItem(PENDING_INVITE_KEY);
+                } catch {}
+                toast({
+                  title: result.alreadyMember
+                    ? `You're already in ${result.household.name}`
+                    : `Welcome to ${result.household.name}`,
+                });
+              })
+              .catch(() => {
+                // Invalid/expired code: drop it so it does not retry
+                // forever; the /join page shows the error state too.
+                try {
+                  sessionStorage.removeItem(PENDING_INVITE_KEY);
+                } catch {}
+              });
+          });
       }
     });
   }, [queryClient]);
