@@ -106,6 +106,10 @@ async function callGemini(prompt, responseSchema) {
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 
+// Same text result as before (the fallback for hosts without MCP Apps), plus
+// structuredContent that the UI page renders. `kind` tells the page which view to show.
+const uiOk = (data, structuredContent) => ({ ...ok(data), structuredContent });
+
 /** Wraps a handler so thrown errors become MCP tool errors instead of crashing. */
 const guard = (fn) => async (args) => {
   try {
@@ -158,27 +162,54 @@ const summarizeRecipe = (r) => ({
 
 const server = new McpServer({ name: 'recipe-rack', version: '1.0.0' });
 
-server.registerTool(
-  'list_recipes',
-  { description: 'List all recipes (id, title, kosher category, cuisine tags).' },
-  guard(async () => {
-    const result = await api('/api/recipes/getAll');
-    const recipes = (result?.data?.recipes || []).map(summarizeRecipe);
-    return ok({ count: recipes.length, recipes });
-  })
+const RECIPE_CARD_URI = 'ui://recipe-rack/recipe-card';
+
+// The card page inlines the ext-apps browser bundle (it exposes the App class as a global) so it needs no network access.
+function loadRecipeCardHtml() {
+  const bundlePath = createRequire(import.meta.url).resolve('@modelcontextprotocol/ext-apps/app-with-deps');
+  const exportClause = /export\s*\{[^}]*\b(\w+) as App\b[^}]*\}\s*;?\s*$/;
+  const bundle = readFileSync(bundlePath, 'utf8');
+  const match = bundle.match(exportClause);
+  if (!match) throw new Error('Unrecognized ext-apps bundle format; cannot build the Recipe Rack UI page.');
+  const script = bundle.replace(exportClause, `window.__McpApp=${match[1]};`).replaceAll('</script', '<\\/script');
+  const page = readFileSync(new URL('./ui/recipe-card.html', import.meta.url), 'utf8');
+  return page.replace('/*APP_BUNDLE*/', () => script);
+}
+
+registerAppResource(
+  server,
+  'Recipe Rack',
+  RECIPE_CARD_URI,
+  { description: 'Interactive Recipe Rack views (recipe card, recipe list, meal plan, shopping list).', mimeType: RESOURCE_MIME_TYPE },
+  async () => ({ contents: [{ uri: RECIPE_CARD_URI, mimeType: RESOURCE_MIME_TYPE, text: loadRecipeCardHtml() }] })
 );
 
-server.registerTool(
+// Every tool renders in the same UI page; the page dispatches on structuredContent.kind.
+const registerUiTool = (name, config, handler) =>
+  registerAppTool(server, name, { ...config, _meta: { ui: { resourceUri: RECIPE_CARD_URI } } }, guard(handler));
+
+registerUiTool(
+  'list_recipes',
+  { description: 'List all recipes (id, title, kosher category, cuisine tags). Shows a tappable recipe grid in hosts that support MCP Apps.' },
+  async () => {
+    const result = await api('/api/recipes/getAll');
+    const recipes = (result?.data?.recipes || []).map(summarizeRecipe);
+    const data = { count: recipes.length, recipes };
+    return uiOk(data, { kind: 'recipe-list', ...data });
+  }
+);
+
+registerUiTool(
   'search_recipes',
   {
-    description: 'Search recipes by a text query (title/cuisine), kosher category, and/or favorites.',
+    description: 'Search recipes by a text query (title/cuisine), kosher category, and/or favorites. Shows a tappable recipe grid in hosts that support MCP Apps.',
     inputSchema: {
       query: z.string().optional().describe('Text to match in title or cuisine tags.'),
       kosherCategory: z.enum(['meat', 'dairy', 'pareve']).optional(),
       favoritesOnly: z.boolean().optional(),
     },
   },
-  guard(async ({ query, kosherCategory, favoritesOnly }) => {
+  async ({ query, kosherCategory, favoritesOnly }) => {
     const result = await api('/api/recipes/getAll');
     const q = (query || '').toLowerCase();
     const recipes = (result?.data?.recipes || [])
@@ -190,51 +221,28 @@ server.registerTool(
         return matchesQuery && matchesKosher && matchesFavorite;
       })
       .map(summarizeRecipe);
-    return ok({ count: recipes.length, recipes });
-  })
+    const data = { count: recipes.length, recipes };
+    return uiOk(data, { kind: 'recipe-list', ...data });
+  }
 );
 
-const RECIPE_CARD_URI = 'ui://recipe-rack/recipe-card';
-
-// The card page inlines the ext-apps browser bundle (it exposes the App class as a global) so it needs no network access.
-function loadRecipeCardHtml() {
-  const bundlePath = createRequire(import.meta.url).resolve('@modelcontextprotocol/ext-apps/app-with-deps');
-  const exportClause = /export\s*\{[^}]*\b(\w+) as App\b[^}]*\}\s*;?\s*$/;
-  const bundle = readFileSync(bundlePath, 'utf8');
-  const match = bundle.match(exportClause);
-  if (!match) throw new Error('Unrecognized ext-apps bundle format; cannot build the recipe card page.');
-  const script = bundle.replace(exportClause, `window.__McpApp=${match[1]};`).replaceAll('</script', '<\\/script');
-  const page = readFileSync(new URL('./ui/recipe-card.html', import.meta.url), 'utf8');
-  return page.replace('/*APP_BUNDLE*/', () => script);
-}
-
-registerAppResource(
-  server,
-  'Recipe card',
-  RECIPE_CARD_URI,
-  { description: 'Interactive recipe card.', mimeType: RESOURCE_MIME_TYPE },
-  async () => ({ contents: [{ uri: RECIPE_CARD_URI, mimeType: RESOURCE_MIME_TYPE, text: loadRecipeCardHtml() }] })
-);
-
-registerAppTool(
-  server,
+registerUiTool(
   'get_recipe',
   {
     description: 'Get a single recipe with full details. Shows an interactive recipe card in hosts that support MCP Apps.',
     inputSchema: { id: z.string() },
-    _meta: { ui: { resourceUri: RECIPE_CARD_URI } },
   },
-  guard(async ({ id }) => {
+  async ({ id }) => {
     const result = await api(`/api/recipes/get/${encodeURIComponent(id)}`);
     const recipe = normalizeRecipe(result.data);
     return { ...ok(recipe), structuredContent: recipe };
-  })
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'create_recipe',
   {
-    description: 'Create a new recipe. Cuisine tags are normalized to Title Case automatically.',
+    description: 'Create a new recipe. Cuisine tags are normalized to Title Case automatically. Shows the new recipe card in hosts that support MCP Apps.',
     inputSchema: {
       title: z.string(),
       ingredients: z.array(ingredientSchema).min(1),
@@ -242,19 +250,21 @@ server.registerTool(
       ...optionalRecipeFields,
     },
   },
-  guard(async (args) => {
+  async (args) => {
     const payload = { isFavorite: false, ...args, cuisines: normalizeTags(args.cuisines || []), createdAt: Date.now() };
     const result = await api('/api/recipes/create', { method: 'POST', body: JSON.stringify(payload) });
-    return ok({ created: true, id: result.id });
-  })
+    const recipe = normalizeRecipe({ ...payload, id: result.id });
+    return uiOk({ created: true, id: result.id }, { kind: 'recipe', notice: 'Recipe created.', recipe });
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'update_recipe',
   {
     description:
       'Partially update a recipe: send only the fields to change (e.g. just isFavorite or rating); ' +
-      'everything else is kept. Send null to clear a field. Cuisine tags are normalized to Title Case.',
+      'everything else is kept. Send null to clear a field. Cuisine tags are normalized to Title Case. ' +
+      'Shows the updated recipe card in hosts that support MCP Apps.',
     inputSchema: {
       id: z.string(),
       title: z.string().min(1).optional(),
@@ -263,7 +273,7 @@ server.registerTool(
       ...recipeFields(true),
     },
   },
-  guard(async ({ id, cuisines, ...fields }) => {
+  async ({ id, cuisines, ...fields }) => {
     const changes = { ...fields, ...(cuisines ? { cuisines: normalizeTags(cuisines) } : {}) };
     if (Object.keys(changes).length === 0) throw new Error('No fields to update were provided.');
     // The REST update endpoint requires title/ingredients/instructions on every call,
@@ -272,47 +282,68 @@ server.registerTool(
     const { id: _id, ...existing } = current.data;
     const payload = { ...existing, ...changes };
     await api(`/api/recipes/update/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
-    return ok({ updated: true, id, changedFields: Object.keys(changes) });
-  })
+    const recipe = normalizeRecipe({ ...payload, id });
+    return uiOk({ updated: true, id, changedFields: Object.keys(changes) }, { kind: 'recipe', notice: 'Recipe updated.', recipe });
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'delete_recipe',
   { description: 'Delete a recipe by id.', inputSchema: { id: z.string() } },
-  guard(async ({ id }) => {
+  async ({ id }) => {
     await api(`/api/recipes/delete/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    return ok({ deleted: true, id });
-  })
+    return uiOk({ deleted: true, id }, { kind: 'notice', title: 'Recipe deleted', message: `Recipe ${id} was deleted.` });
+  }
 );
 
-server.registerTool(
-  'get_meal_plan',
-  {
-    description: 'Get the weekly meal plan from this week onward (or from `from`), with recipe titles and entry ids.',
-    inputSchema: { from: planFrom },
-  },
-  guard(async ({ from }) => {
+// Fetches the plan (with recipe titles) for the meal-plan board. After a
+// mutation the write has already succeeded, so a failed board refresh must not
+// fail the tool: fall back to just the entries we know about.
+async function mealPlanBoard({ from, notice, fallbackEntries = [], strict = false } = {}) {
+  try {
     const query = from ? `?from=${encodeURIComponent(from)}` : '';
     const [plan, recipes] = await Promise.all([api(`/api/mealplan${query}`), api('/api/recipes/getAll')]);
     const titleById = new Map((recipes?.data?.recipes || []).map((r) => [r.id, r.title]));
     const entries = (plan?.data?.entries || []).map((e) => ({ ...e, recipeTitle: titleById.get(e.recipeId) || '(unknown)' }));
-    return ok({ from: plan?.data?.from, count: entries.length, entries });
-  })
+    // A mutation can target a day before this week; widen the board so it shows.
+    const missing = fallbackEntries.filter((e) => e.date && !entries.some((entry) => entry.id === e.id));
+    if (!from && missing.length) return mealPlanBoard({ from: missing[0].date, notice, fallbackEntries });
+    return { kind: 'meal-plan', from: plan?.data?.from, count: entries.length, entries, ...(notice ? { notice } : {}) };
+  } catch (err) {
+    if (strict) throw err;
+    return { kind: 'meal-plan', count: fallbackEntries.length, entries: fallbackEntries, ...(notice ? { notice } : {}) };
+  }
+}
+
+registerUiTool(
+  'get_meal_plan',
+  {
+    description:
+      'Get the weekly meal plan from this week onward (or from `from`), with recipe titles and entry ids. ' +
+      'Shows a meal-plan board in hosts that support MCP Apps.',
+    inputSchema: { from: planFrom },
+  },
+  async ({ from }) => {
+    const board = await mealPlanBoard({ from, strict: true });
+    const { kind: _kind, ...data } = board;
+    return uiOk(data, board);
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'add_meal_plan_entry',
-  { description: 'Plan a recipe for a day and meal.', inputSchema: mealSlotFields },
-  guard(async (entry) => {
+  { description: 'Plan a recipe for a day and meal. Shows the updated meal-plan board in hosts that support MCP Apps.', inputSchema: mealSlotFields },
+  async (entry) => {
     const result = await api('/api/mealplan/entries', { method: 'POST', body: JSON.stringify(entry) });
-    return ok({ created: true, entry: result.data });
-  })
+    const board = await mealPlanBoard({ notice: 'Meal planned.', fallbackEntries: [result.data] });
+    return uiOk({ created: true, entry: result.data }, board);
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'update_meal_plan_entry',
   {
-    description: "Change a planned meal's day, meal, or recipe. Send only the fields to change.",
+    description: "Change a planned meal's day, meal, or recipe. Send only the fields to change. Shows the updated meal-plan board in hosts that support MCP Apps.",
     inputSchema: {
       id: planEntryId,
       date: mealSlotFields.date.optional(),
@@ -320,48 +351,51 @@ server.registerTool(
       recipeId: mealSlotFields.recipeId.optional(),
     },
   },
-  guard(async ({ id, ...changes }) => {
+  async ({ id, ...changes }) => {
     const result = await api(`/api/mealplan/entries/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(changes) });
-    return ok({ updated: true, entry: result.data });
-  })
+    const board = await mealPlanBoard({ notice: 'Meal plan updated.', fallbackEntries: [result.data] });
+    return uiOk({ updated: true, entry: result.data }, board);
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'delete_meal_plan_entry',
-  { description: 'Remove a planned meal from the meal plan.', inputSchema: { id: planEntryId } },
-  guard(async ({ id }) => {
+  { description: 'Remove a planned meal from the meal plan. Shows the updated meal-plan board in hosts that support MCP Apps.', inputSchema: { id: planEntryId } },
+  async ({ id }) => {
     await api(`/api/mealplan/entries/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    return ok({ deleted: true, id });
-  })
+    const board = await mealPlanBoard({ notice: 'Planned meal removed.' });
+    return uiOk({ deleted: true, id }, board);
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'set_meal_plan',
   {
     description:
       'Replace the meal plan from this week onward (or from `from`) with the provided entries. ' +
-      'Earlier weeks are history and are not changed.',
+      'Earlier weeks are history and are not changed. Shows the updated meal-plan board in hosts that support MCP Apps.',
     inputSchema: {
       from: planFrom,
       entries: z.array(z.object(mealSlotFields)),
     },
   },
-  guard(async ({ entries, from }) => {
+  async ({ entries, from }) => {
     await api('/api/mealplan', { method: 'PUT', body: JSON.stringify({ entries, from }) });
-    return ok({ saved: true, count: entries.length });
-  })
+    const board = await mealPlanBoard({ from, notice: 'Meal plan saved.', fallbackEntries: entries });
+    return uiOk({ saved: true, count: entries.length }, board);
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'suggest_recipes',
   {
-    description: 'Suggest up to 3 kosher-friendly recipes for a request, drawing from existing recipes and/or new ideas.',
+    description: 'Suggest up to 3 kosher-friendly recipes for a request, drawing from existing recipes and/or new ideas. Shows suggestion cards in hosts that support MCP Apps.',
     inputSchema: {
       query: z.string().describe("What the user wants, e.g. 'a quick dairy-free dinner with chicken'."),
       preferNew: z.boolean().optional().describe('Prefer brand-new ideas over existing recipes.'),
     },
   },
-  guard(async ({ query, preferNew }) => {
+  async ({ query, preferNew }) => {
     const all = await api('/api/recipes/getAll');
     const existing = (all?.data?.recipes || []).map((r) => `- ${r.title} (id: ${r.id})${Array.isArray(r.cuisines) && r.cuisines.length ? ` [${r.cuisines.join(', ')}]` : ''}`).join('\n');
     const prompt = `You are a culinary assistant for a Jewish family that keeps kosher. Suggest up to 3 recipes for this request: "${query}".
@@ -389,17 +423,18 @@ For each suggestion: set type "existing" (include its id and title) or "new" (in
       },
       required: ['suggestions', 'overallReasoning'],
     };
-    return ok(await callGemini(prompt, schema));
-  })
+    const data = await callGemini(prompt, schema);
+    return uiOk(data, { kind: 'suggestions', ...data });
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'classify_kosher',
   {
-    description: 'Classify a recipe as meat, dairy, or pareve from its ingredients (fish and eggs are pareve).',
+    description: 'Classify a recipe as meat, dairy, or pareve from its ingredients (fish and eggs are pareve). Shows a result card in hosts that support MCP Apps.',
     inputSchema: { title: z.string().optional(), ingredients: z.string() },
   },
-  guard(async ({ title, ingredients }) => {
+  async ({ title, ingredients }) => {
     const prompt = `Classify this recipe as kosher "meat" (contains meat/poultry), "dairy" (contains milk/cheese/etc and no meat), or "pareve" (neither; fish and eggs are pareve). If both meat and dairy appear, choose "meat".
 ${title ? `Title: ${title}\n` : ''}Ingredients: ${ingredients}`;
     const schema = {
@@ -407,17 +442,18 @@ ${title ? `Title: ${title}\n` : ''}Ingredients: ${ingredients}`;
       properties: { category: { type: 'STRING', enum: ['meat', 'dairy', 'pareve'] }, reasoning: { type: 'STRING' } },
       required: ['category', 'reasoning'],
     };
-    return ok(await callGemini(prompt, schema));
-  })
+    const data = await callGemini(prompt, schema);
+    return uiOk(data, { kind: 'kosher', ...(title ? { title } : {}), ...data });
+  }
 );
 
-server.registerTool(
+registerUiTool(
   'generate_shopping_list',
   {
-    description: 'Build a consolidated, aisle-grouped shopping list from the given recipe ids.',
+    description: 'Build a consolidated, aisle-grouped shopping list from the given recipe ids. Shows a checklist in hosts that support MCP Apps.',
     inputSchema: { recipeIds: z.array(z.string()).min(1) },
   },
-  guard(async ({ recipeIds }) => {
+  async ({ recipeIds }) => {
     const all = await api('/api/recipes/getAll');
     const chosen = (all?.data?.recipes || []).filter((r) => recipeIds.includes(r.id));
     if (chosen.length === 0) throw new Error('None of the given recipe ids were found.');
@@ -453,8 +489,9 @@ server.registerTool(
       },
       required: ['groups'],
     };
-    return ok(await callGemini(prompt, schema));
-  })
+    const data = await callGemini(prompt, schema);
+    return uiOk(data, { kind: 'shopping-list', ...data });
+  }
 );
 
 const PAGE_TEXT_LIMIT = 60_000;
@@ -504,15 +541,16 @@ async function fetchPageRecipeText(url) {
   return `Web page text:\n${text.slice(0, PAGE_TEXT_LIMIT)}`;
 }
 
-server.registerTool(
+registerUiTool(
   'import_recipe_from_url',
   {
     description:
       'Extract a recipe from a web page or a public TikTok video link (TikTok uses the video caption). ' +
-      'Returns the recipe WITHOUT saving it: show it to the user, then call create_recipe to save.',
+      'Returns the recipe WITHOUT saving it: show it to the user, then call create_recipe to save. ' +
+      'Shows a preview recipe card in hosts that support MCP Apps.',
     inputSchema: { url: z.string().url().describe('Recipe web page or TikTok video URL.') },
   },
-  guard(async ({ url }) => {
+  async ({ url }) => {
     const parsed = new URL(url);
     if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Only http(s) links are supported.');
     const source = isTiktokUrl(parsed) ? await fetchTiktokCaption(parsed) : await fetchPageRecipeText(parsed);
@@ -550,8 +588,10 @@ ${source}`;
     };
     const { found, ...recipe } = await callGemini(prompt, schema);
     if (!found || recipe.ingredients.length === 0) throw new Error(`No recipe could be found at ${url}.`);
-    return ok({ sourceUrl: url, ...recipe, cuisines: normalizeTags(recipe.cuisines) });
-  })
+    const data = { sourceUrl: url, ...recipe, cuisines: normalizeTags(recipe.cuisines) };
+    const preview = normalizeRecipe(data);
+    return uiOk(data, { kind: 'recipe', notice: 'Imported recipe — not saved yet.', recipe: preview });
+  }
 );
 
 async function main() {

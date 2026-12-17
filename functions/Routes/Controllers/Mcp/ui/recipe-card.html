@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Recipe card</title>
+<title>Recipe Rack</title>
 <style>
   :root { --bg: #fff; --fg: #1f2328; --muted: #656d76; --line: #d8dee4; --chip: #eef1f4; --accent: #b45309; }
   @media (prefers-color-scheme: dark) {
@@ -29,10 +29,33 @@
   .notes { border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); white-space: pre-wrap; }
   .msg { color: var(--muted); text-align: center; padding: 24px 0; }
   .err { color: #cf222e; font-size: 12px; margin-top: 6px; }
+  .notice { background: var(--chip); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
+  button.tile, .tile { text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px; padding: 12px; font: inherit; }
+  button.tile { cursor: pointer; width: 100%; }
+  button.tile:hover { border-color: var(--accent); }
+  button.tile:disabled { opacity: .6; cursor: default; }
+  .tile .title { font-weight: 600; line-height: 1.3; }
+  .tile .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .day { margin-top: 14px; }
+  .day h2 { margin-top: 0; }
+  .meal { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .meal:last-child { border-bottom: none; }
+  .meal .slot { flex: 0 0 76px; color: var(--muted); font-size: 12px; text-transform: capitalize; }
+  button.link { border: none; background: none; padding: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
+  button.link:hover { color: var(--accent); text-decoration: underline; }
+  button.link:disabled { opacity: .6; cursor: default; }
+  .checklist { list-style: none; padding-left: 0; }
+  .checklist li { margin: 5px 0; }
+  .checklist label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+  .checklist input { flex: none; }
+  .checklist .done { color: var(--muted); text-decoration: line-through; }
+  .for { color: var(--muted); font-size: 12px; }
+  .badge { display: inline-block; border-radius: 999px; padding: 2px 12px; font-weight: 600; text-transform: capitalize; background: var(--chip); border: 1px solid var(--accent); color: var(--accent); }
 </style>
 </head>
 <body>
-<div class="card" id="root"><p class="msg">Waiting for recipe…</p></div>
+<div class="card" id="root"><p class="msg">Waiting for Recipe Rack…</p></div>
 
 <script type="module">/*APP_BUNDLE*/</script>
 <script type="module">
@@ -54,33 +77,72 @@ const isHttps = (url) => { try { return new URL(url).protocol === 'https:'; } ca
 
 const asList = (value) => (Array.isArray(value) ? value : value ? String(value).split(/\r?\n/).filter(Boolean) : []);
 
-function render(recipe) {
+// Opens a recipe in place of the current view (list grid, meal plan, suggestions).
+async function openRecipe(id, button) {
+  if (button) button.disabled = true;
+  try {
+    const result = await app.callServerTool({ name: 'get_recipe', arguments: { id } });
+    if (result.isError || !result.structuredContent) throw new Error('load failed');
+    render(result.structuredContent);
+  } catch {
+    if (button) {
+      button.disabled = false;
+      button.after(el('div', { class: 'err', text: 'Could not load this recipe.' }));
+    }
+  }
+}
+
+function recipeTile(recipe) {
+  const sub = [recipe.kosherCategory, ...asList(recipe.cuisines)].filter(Boolean).join(' · ');
+  const tile = el('button', { class: 'tile', type: 'button' }, [
+    el('div', { class: 'title', text: `${recipe.isFavorite ? '★ ' : ''}${recipe.title}` }),
+    ...(sub ? [el('div', { class: 'sub', text: sub })] : []),
+  ]);
+  tile.addEventListener('click', () => openRecipe(recipe.id, tile));
+  return tile;
+}
+
+function renderRecipeList(data) {
+  const frag = document.createDocumentFragment();
+  frag.append(el('h1', { text: data.count === 1 ? '1 recipe' : `${data.count} recipes` }));
+  if (!data.recipes?.length) frag.append(el('p', { class: 'msg', text: 'No recipes found.' }));
+  else frag.append(el('div', { class: 'grid' }, data.recipes.map(recipeTile)));
+  root.replaceChildren(frag);
+}
+
+function renderRecipe(recipe, notice) {
   const steps = asList(recipe.instructions);
   const frag = document.createDocumentFragment();
+  if (notice) frag.append(el('div', { class: 'notice', text: notice }));
 
   if (recipe.imageUrl && isHttps(recipe.imageUrl)) {
     frag.append(el('img', { class: 'photo', src: recipe.imageUrl, alt: '', referrerpolicy: 'no-referrer' }));
   }
 
-  const fav = el('button', { class: 'fav', type: 'button', 'aria-pressed': String(!!recipe.isFavorite), text: recipe.isFavorite ? '★ Favorite' : '☆ Favorite' });
+  const head = [el('h1', { text: recipe.title })];
   const errLine = el('div', { class: 'err', hidden: '' });
-  fav.addEventListener('click', async () => {
-    const next = fav.getAttribute('aria-pressed') !== 'true';
-    fav.disabled = true;
-    errLine.hidden = true;
-    try {
-      const result = await app.callServerTool({ name: 'update_recipe', arguments: { id: recipe.id, isFavorite: next } });
-      if (result.isError) throw new Error('update failed');
-      fav.setAttribute('aria-pressed', String(next));
-      fav.textContent = next ? '★ Favorite' : '☆ Favorite';
-    } catch {
-      errLine.textContent = 'Could not update favorite.';
-      errLine.hidden = false;
-    } finally {
-      fav.disabled = false;
-    }
-  });
-  frag.append(el('div', { class: 'head' }, [el('h1', { text: recipe.title }), fav]), errLine);
+  // Unsaved previews (import_recipe_from_url) have no id yet, so no favorite toggle.
+  if (recipe.id) {
+    const fav = el('button', { class: 'fav', type: 'button', 'aria-pressed': String(!!recipe.isFavorite), text: recipe.isFavorite ? '★ Favorite' : '☆ Favorite' });
+    fav.addEventListener('click', async () => {
+      const next = fav.getAttribute('aria-pressed') !== 'true';
+      fav.disabled = true;
+      errLine.hidden = true;
+      try {
+        const result = await app.callServerTool({ name: 'update_recipe', arguments: { id: recipe.id, isFavorite: next } });
+        if (result.isError) throw new Error('update failed');
+        fav.setAttribute('aria-pressed', String(next));
+        fav.textContent = next ? '★ Favorite' : '☆ Favorite';
+      } catch {
+        errLine.textContent = 'Could not update favorite.';
+        errLine.hidden = false;
+      } finally {
+        fav.disabled = false;
+      }
+    });
+    head.push(fav);
+  }
+  frag.append(el('div', { class: 'head' }, head), errLine);
 
   const tags = [recipe.kosherCategory, ...asList(recipe.cuisines)].filter(Boolean);
   if (tags.length) frag.append(el('div', { class: 'chips' }, tags.map((t) => el('span', { class: 'chip', text: t }))));
@@ -104,8 +166,120 @@ function render(recipe) {
   root.replaceChildren(frag);
 }
 
+const MEAL_ORDER = { breakfast: 0, lunch: 1, dinner: 2 };
+const dayLabel = (date) => {
+  const parsed = new Date(`${date}T00:00:00`);
+  return Number.isNaN(parsed.getTime())
+    ? date
+    : parsed.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+};
+
+function renderMealPlan(data) {
+  const frag = document.createDocumentFragment();
+  if (data.notice) frag.append(el('div', { class: 'notice', text: data.notice }));
+  frag.append(el('h1', { text: 'Meal plan' }));
+  const entries = [...(data.entries || [])].sort(
+    (a, b) => a.date.localeCompare(b.date) || (MEAL_ORDER[a.mealType] ?? 9) - (MEAL_ORDER[b.mealType] ?? 9)
+  );
+  if (!entries.length) {
+    frag.append(el('p', { class: 'msg', text: 'Nothing planned yet.' }));
+  }
+  let currentDay = null;
+  let daySection = null;
+  for (const entry of entries) {
+    if (entry.date !== currentDay) {
+      currentDay = entry.date;
+      daySection = el('div', { class: 'day' }, [el('h2', { text: dayLabel(entry.date) })]);
+      frag.append(daySection);
+    }
+    const title = entry.recipeTitle || entry.recipeId;
+    let titleNode = el('span', { text: title });
+    if (entry.recipeId) {
+      titleNode = el('button', { class: 'link', type: 'button', text: title });
+      titleNode.addEventListener('click', () => openRecipe(entry.recipeId, titleNode));
+    }
+    daySection.append(el('div', { class: 'meal' }, [el('span', { class: 'slot', text: entry.mealType }), titleNode]));
+  }
+  root.replaceChildren(frag);
+}
+
+function renderSuggestions(data) {
+  const frag = document.createDocumentFragment();
+  frag.append(el('h1', { text: 'Suggestions' }));
+  if (data.overallReasoning) frag.append(el('p', { class: 'notes', text: data.overallReasoning }));
+  const tiles = (data.suggestions || []).map((s) => {
+    const children = [
+      el('div', { class: 'title', text: s.title }),
+      el('div', { class: 'sub', text: s.type === 'existing' ? 'From your collection' : 'New idea' }),
+      ...(s.reasoning ? [el('div', { class: 'sub', text: s.reasoning })] : []),
+    ];
+    if (s.type === 'existing' && s.id) {
+      const tile = el('button', { class: 'tile', type: 'button' }, children);
+      tile.addEventListener('click', () => openRecipe(s.id, tile));
+      return tile;
+    }
+    return el('div', { class: 'tile' }, children);
+  });
+  if (tiles.length) frag.append(el('div', { class: 'grid' }, tiles));
+  else frag.append(el('p', { class: 'msg', text: 'No suggestions.' }));
+  root.replaceChildren(frag);
+}
+
+function renderShoppingList(data) {
+  const frag = document.createDocumentFragment();
+  frag.append(el('h1', { text: 'Shopping list' }));
+  for (const group of data.groups || []) {
+    frag.append(el('h2', { text: group.aisle }));
+    const items = (group.items || []).map((item) => {
+      const label = el('span', {}, [
+        ...(item.quantity ? [el('span', { class: 'qty', text: `${item.quantity} ` })] : []),
+        item.name,
+        ...(item.recipes?.length ? [el('span', { class: 'for', text: ` — ${item.recipes.join(', ')}` })] : []),
+      ]);
+      const checkbox = el('input', { type: 'checkbox' });
+      checkbox.addEventListener('change', () => label.classList.toggle('done', checkbox.checked));
+      return el('li', {}, [el('label', {}, [checkbox, label])]);
+    });
+    frag.append(el('ul', { class: 'checklist' }, items));
+  }
+  if (!data.groups?.length) frag.append(el('p', { class: 'msg', text: 'Nothing to buy.' }));
+  root.replaceChildren(frag);
+}
+
+function renderKosher(data) {
+  const frag = document.createDocumentFragment();
+  frag.append(el('h1', { text: data.title || 'Kosher category' }));
+  frag.append(el('div', { class: 'chips' }, [el('span', { class: 'badge', text: data.category })]));
+  if (data.reasoning) frag.append(el('p', { class: 'notes', text: data.reasoning }));
+  root.replaceChildren(frag);
+}
+
+function renderNotice(data) {
+  const frag = document.createDocumentFragment();
+  frag.append(el('h1', { text: data.title || 'Done' }));
+  if (data.message) frag.append(el('p', { class: 'notes', text: data.message }));
+  root.replaceChildren(frag);
+}
+
+// Dispatch on the structuredContent shape each tool returns. A bare recipe
+// object (get_recipe, unchanged from the first MCP Apps release) has no `kind`.
+function render(data) {
+  switch (data?.kind) {
+    case 'recipe-list': return renderRecipeList(data);
+    case 'recipe': return renderRecipe(data.recipe || {}, data.notice);
+    case 'meal-plan': return renderMealPlan(data);
+    case 'suggestions': return renderSuggestions(data);
+    case 'shopping-list': return renderShoppingList(data);
+    case 'kosher': return renderKosher(data);
+    case 'notice': return renderNotice(data);
+    default:
+      if (data?.title) return renderRecipe(data);
+      root.replaceChildren(el('p', { class: 'msg', text: 'Nothing to show.' }));
+  }
+}
+
 app.ontoolresult = (result) => {
-  if (result.isError) root.replaceChildren(el('p', { class: 'msg', text: 'Could not load this recipe.' }));
+  if (result.isError) root.replaceChildren(el('p', { class: 'msg', text: 'Something went wrong.' }));
   else if (result.structuredContent) render(result.structuredContent);
 };
 
