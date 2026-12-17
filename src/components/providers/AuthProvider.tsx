@@ -151,6 +151,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const auth = getFirebaseAuth();
     if (!auth) return;
     const provider = new GoogleAuthProvider();
+    // Always show Google's account chooser: family members may have
+    // several Google accounts on one device, and without this Google
+    // silently signs in with whichever account it picks.
+    provider.setCustomParameters({ prompt: "select_account" });
     // Popup first: it keeps the user (and any pending invite) in this
     // window. Redirect is only a fallback for environments where a popup
     // genuinely cannot open — and now works same-origin via the
