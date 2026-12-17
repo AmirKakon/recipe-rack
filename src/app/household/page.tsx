@@ -56,6 +56,7 @@ export default function HouseholdPage() {
         .map(async (h) => [h.id, (await getActiveInvite(h.id)).invite] as const)
     );
     setInvites(Object.fromEntries(entries));
+    return data;
   }, []);
 
   useEffect(() => {
@@ -212,8 +213,18 @@ export default function HouseholdPage() {
                               onClick={() =>
                                 run(`remove-${member.uid}`, async () => {
                                   await removeMember(household.id, member.uid);
+                                  // Only claim success once the refreshed
+                                  // list confirms they are gone.
+                                  const data = await load();
+                                  const stillListed = data?.households
+                                    .find((h) => h.id === household.id)
+                                    ?.members.some((m) => m.uid === member.uid);
+                                  if (stillListed) {
+                                    throw new Error(
+                                      `${label} is still listed as a member. Please try removing them again.`
+                                    );
+                                  }
                                   toast({ title: `${label} removed` });
-                                  await load();
                                 })
                               }
                             >

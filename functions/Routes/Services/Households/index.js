@@ -218,15 +218,17 @@ const createHouseholdService = ({ db, now, nowMs, randomCode, bootstrapUser }) =
         ...(household.members || {}),
         [identity.uid]: { role: ROLES.EDITOR, joinedAt },
       };
-      tx.set(householdRef(invite.householdId), { members }, { merge: true });
+      // update() replaces the members map wholesale. set(..., {merge:true})
+      // deep-merges nested maps in Firestore, so it can add a member but
+      // can never remove one by omission (the remove-member bug).
+      tx.update(householdRef(invite.householdId), { members });
       const householdIds = Array.from(
         new Set([...(user.householdIds || []), invite.householdId])
       );
-      tx.set(
-        userRef(identity.uid),
-        { householdIds, defaultHouseholdId: invite.householdId },
-        { merge: true }
-      );
+      tx.update(userRef(identity.uid), {
+        householdIds,
+        defaultHouseholdId: invite.householdId,
+      });
       return {
         household: publicHousehold(
           invite.householdId,
@@ -250,7 +252,14 @@ const createHouseholdService = ({ db, now, nowMs, randomCode, bootstrapUser }) =
 
       const members = { ...((householdSnap.data() || {}).members || {}) };
       delete members[memberUid];
-      tx.set(householdRef(householdId), { members }, { merge: true });
+      // update(), not set(..., {merge:true}): Firestore merge deep-merges
+      // nested maps, so the omitted member key survived the merge and the
+      // person stayed in household.members (and thus in the members list)
+      // even though their user doc was detached. update replaces the
+      // members field exactly.
+      if (householdSnap.exists) {
+        tx.update(householdRef(householdId), { members });
+      }
 
       if (userSnap.exists) {
         const user = userSnap.data();
@@ -261,7 +270,7 @@ const createHouseholdService = ({ db, now, nowMs, randomCode, bootstrapUser }) =
         if (user.defaultHouseholdId === householdId) {
           patch.defaultHouseholdId = householdIds[0] || null;
         }
-        tx.set(userRef(memberUid), patch, { merge: true });
+        tx.update(userRef(memberUid), patch);
       }
     });
   };
