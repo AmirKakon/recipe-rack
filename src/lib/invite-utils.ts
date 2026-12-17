@@ -15,6 +15,37 @@ export function inviteCodeFromSearch(search: string): string | null {
   return trimmed;
 }
 
+/**
+ * Resolve the invite code to redeem: the URL code wins, but fall back to
+ * the code stashed in sessionStorage before sign-in. A redirect sign-in can
+ * return to /join without the query string; without this fallback the page
+ * showed "missing code" and never navigated home even though the join had
+ * completed via AuthProvider.
+ */
+export function resolveInviteCode(
+  search: string,
+  pending: string | null
+): string | null {
+  const fromUrl = inviteCodeFromSearch(search);
+  if (fromUrl) return fromUrl;
+  if (!pending) return null;
+  return inviteCodeFromSearch(`?code=${encodeURIComponent(pending)}`);
+}
+
+/** How long the joined confirmation shows before auto-redirecting home. */
+export const JOIN_REDIRECT_DELAY_MS = 1500;
+
+/**
+ * Navigation decision after a join attempt resolves. Success (including
+ * already-a-member) always goes home; errors stay put so the message and
+ * retry/home actions are visible.
+ */
+export function joinOutcomeNavigation(
+  outcome: 'joined' | 'already-member' | 'error'
+): '/' | null {
+  return outcome === 'error' ? null : '/';
+}
+
 /** Build the shareable invite link for a code. */
 export function buildInviteLink(origin: string, code: string): string {
   return `${origin.replace(/\/$/, '')}/join?code=${encodeURIComponent(code)}`;

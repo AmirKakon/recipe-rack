@@ -55,3 +55,24 @@ test('invite link building', () => {
     'https://example.com/join?code=abc123'
   );
 });
+
+import {
+  joinOutcomeNavigation,
+  resolveInviteCode,
+} from './invite-utils.ts';
+
+test('invite code falls back to pending code when URL lost it', () => {
+  const code = 'aB3-_x'.repeat(7) + 'a';
+  assert.equal(resolveInviteCode(`?code=${code}`, null), code);
+  assert.equal(resolveInviteCode('', code), code); // redirect return, no query
+  assert.equal(resolveInviteCode('', null), null);
+  assert.equal(resolveInviteCode('', 'junk'), null);
+  const other = 'z'.repeat(43);
+  assert.equal(resolveInviteCode(`?code=${code}`, other), code); // URL wins
+});
+
+test('join success navigates home, error stays for retry', () => {
+  assert.equal(joinOutcomeNavigation('joined'), '/');
+  assert.equal(joinOutcomeNavigation('already-member'), '/');
+  assert.equal(joinOutcomeNavigation('error'), null);
+});

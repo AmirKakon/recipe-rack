@@ -2,19 +2,25 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2, Loader2, LogIn, Users, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { redeemInvite } from '@/lib/household-api';
-import { inviteCodeFromSearch, PENDING_INVITE_KEY } from '@/lib/invite-utils';
+import {
+  joinOutcomeNavigation,
+  JOIN_REDIRECT_DELAY_MS,
+  PENDING_INVITE_KEY,
+  resolveInviteCode,
+} from '@/lib/invite-utils';
 
 // Household invite landing page (Phase 1 step 1.5). Pre-auth it reveals
 // nothing about the household; after sign-in the code is redeemed and the
 // household name is shown. The code is stashed in sessionStorage so the
 // join also completes if sign-in goes through a full-page redirect.
 function JoinInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { user, configured, signIn } = useAuth();
   const [state, setState] = useState<
@@ -26,8 +32,18 @@ function JoinInner() {
     | { kind: 'error'; message: string }
   >({ kind: 'loading' });
   const attemptedRef = useRef<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
-  const code = inviteCodeFromSearch(searchParams.toString());
+  // URL code wins; fall back to the code stashed before sign-in, since a
+  // redirect sign-in can return to /join without the query string.
+  const [pendingCode] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem(PENDING_INVITE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const code = resolveInviteCode(searchParams.toString(), pendingCode);
 
   useEffect(() => {
     if (!code) {
@@ -68,7 +84,20 @@ function JoinInner() {
               : 'This invite link is invalid or has expired.',
         });
       });
-  }, [code, user]);
+  }, [code, user, attempt]);
+
+  // After a successful join (or already a member), briefly show the
+  // confirmation, then go home automatically — landing back in Recipe
+  // Rack is the expected end of the invite flow, not a button hunt.
+  useEffect(() => {
+    if (state.kind !== 'joined') return;
+    const target = joinOutcomeNavigation(
+      state.alreadyMember ? 'already-member' : 'joined'
+    );
+    if (!target) return;
+    const timer = setTimeout(() => router.replace(target), JOIN_REDIRECT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [state, router]);
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md items-center justify-center p-4">
@@ -119,8 +148,11 @@ function JoinInner() {
                   ? `You're already a member of ${state.householdName}.`
                   : `Welcome to ${state.householdName}!`}
               </p>
+              <p className="text-sm text-muted-foreground">
+                Taking you to Recipe Rack…
+              </p>
               <Button asChild>
-                <Link href="/">Open Recipe Rack</Link>
+                <Link href="/">Open Recipe Rack now</Link>
               </Button>
             </>
           ) : (
@@ -132,9 +164,21 @@ function JoinInner() {
               <p className="text-sm text-muted-foreground">
                 Ask the household owner to send you a fresh invite link.
               </p>
-              <Button asChild variant="outline">
-                <Link href="/">Go to Recipe Rack</Link>
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    attemptedRef.current = null;
+                    setState({ kind: 'loading' });
+                    setAttempt((n) => n + 1);
+                  }}
+                >
+                  Try again
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/">Go to Recipe Rack</Link>
+                </Button>
+              </div>
             </>
           )}
         </CardContent>
