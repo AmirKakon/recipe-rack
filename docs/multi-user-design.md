@@ -550,6 +550,8 @@ Rules for every sub-step below:
   ✅ Merged 2026-12-17 (PR #13), deployed via App Hosting; Amir signed in
   successfully on mobile the same day (screenshot evidence), completing the
   step 1.2 bootstrap gate. Family-member sign-in follows with invites (1.5).
+  Header avatar layout fixed same day (PR #14, merged + live): avatar circle
+  in the header bar, account dropdown with sign-out.
 
 **1.5 Invites + family onboarding** `[both]`
 - Changes: invite creation/acceptance per §9.3 decision (email link or
@@ -565,14 +567,15 @@ Rules for every sub-step below:
   until enforcement (1.8), so no access changes yet.
 - Done when: **every current family user is a household member and has
   signed in at least once.** This is the hard gate for enforcement.
-  🔨 Code done 2026-12-17 (PR for step 1.5): shareable invite link per
-  household (high-entropy code, hashed at rest, shown once, 7-day expiry,
+  ✅ Code merged + verified live 2026-12-17 (PR #15): shareable invite link
+  per household (high-entropy code, hashed at rest, shown once, 7-day expiry,
   owner create/regenerate/revoke — owner-only rather than the §9.3
   owner+editors default, tighten-able later), join flow with pending-code
   completion across sign-in, member list/remove/leave, household rename.
   Joining keeps any existing solo household and makes the joined household
-  the default. **Gate still open: family onboarding (everyone a member +
-  signed in once) must complete before 1.8.**
+  the default. Family onboarding underway: at least one family member joined
+  via the invite link on 2026-12-17. **Gate still open: Amir to confirm the
+  full member list (everyone a member + signed in once) before 1.8.**
 
 **1.6 Migration backfill (additive) + count verification** `[both]`
 - Changes: backfill script (§3.5 step 1) with dry-run mode: stamp
@@ -959,3 +962,110 @@ Issues sync; future hook: new report notifies Muse → triage/reproduce →
 fix PR for Amir's review, never auto-merge. Guardrails: rate-limit/spam
 once multi-household; never attach recipe contents or tokens, context
 metadata only. Rough sub-steps are listed in the `features.md` entry.
+
+## 13. Status as of 2026-12-17 evening — continue here
+
+Written at end of day 2026-12-17 so work can resume (2026-12-18) without
+context loss. Master at that point: PR #21 merged (`977b354`).
+
+### Done, merged, verified live
+
+- **1.1** Firebase Auth enabled, Google provider only (support email
+  pppchevy@gmail.com). Authorized domains include localhost,
+  `recipe-rack-ighp8.firebaseapp.com`, `recipe-rack-ighp8.web.app`, and
+  `studio--recipe-rack-ighp8.us-central1.hosted.app`.
+- **1.2** User/household model + idempotent `POST /api/me/bootstrap`
+  (PR #11).
+- **1.3** Auth middleware, log-only + fail-open, zero new 401s (PR #12).
+- **1.4** Web sign-in UI + token plumbing, sign-in optional (PR #13);
+  header avatar in the title bar (PR #14). Amir signed in on mobile;
+  bootstrap ran (user + household created), completing the 1.2 gate.
+- **1.5** Invites/members/rename (PR #15): shareable invite link (hashed
+  at rest, shown once, 7-day expiry, owner create/regenerate/revoke),
+  `/join` flow, `/household` page. Family onboarding underway — at least
+  one family member joined via invite link on 2026-12-17.
+  **Hard gate NOT yet confirmed complete: Amir to confirm everyone who
+  uses the rack is a member and has signed in once, before 1.8.**
+
+Nothing is enforced or scoped yet: signed-out app works exactly as before,
+all recipes visible to everyone. That changes only at 1.7/1.8.
+
+### Bug fixes from real family use (2026-12-17, all merged + live)
+
+- PR #16 — join flow now redirects home after joining (was stranding the
+  member on `/join`; redirect sign-in could also lose the code from the
+  URL, now falls back to the sessionStorage pending code).
+- PR #17 — iOS sign-in: `authDomain` is now
+  `studio--recipe-rack-ighp8.us-central1.hosted.app` with Next.js rewrites
+  proxying `/__/auth/*` (and `/__/firebase/*`) to
+  `recipe-rack-ighp8.firebaseapp.com`, so the auth handler is same-origin
+  (Safari/in-app-browser storage partitioning broke the cross-domain
+  redirect: "missing initial state"). Localhost keeps the firebaseapp.com
+  default. **Required console config, do not remove:** the Firebase OAuth
+  web client ("Web client (auto created by Google Service)", GCP project
+  `recipe-rack-ighp8`) has authorized redirect URI
+  `https://studio--recipe-rack-ighp8.us-central1.hosted.app/__/auth/handler`
+  and JS origin `https://studio--recipe-rack-ighp8.us-central1.hosted.app`
+  (added 2026-12-17; without them sign-in fails with
+  `redirect_uri_mismatch` on all platforms).
+- PR #18 — Google account chooser forced (`prompt: "select_account"`);
+  previously Google silently picked the default account.
+- PR #19 — Firestore transactions must read before writing:
+  remove-member/leave (and a latent bootstrap profile-refresh path) wrote
+  then read → 500 in prod.
+- PR #21 — Firestore merge-writes deep-merge nested maps: removing a
+  member via merge-set left their key in `household.members` (UI said
+  removed, refresh showed them back). Membership writes now use
+  `tx.update()` to replace the field exactly.
+- Lesson: the mocked Firestore fakes now enforce transaction
+  read-before-write ordering and deep-merge semantics, so this class of
+  bug fails tests instead of reaching prod. Keep fakes faithful.
+
+### Key invariants (verified with Amir 2026-12-17)
+
+- Household correlation is **ID-based**: Firestore household document ID
+  is the reference everywhere (`householdIds`, `defaultHouseholdId`,
+  invite `householdId`, planned recipe `householdId`,
+  `mealPlans/{householdId}`). Name is display-only; duplicate names are
+  allowed; rename touches only the `name` field; no lookup-by-name.
+  Amir explicitly checked this — never key anything off the name.
+- Multi-household membership is supported: joining adds a membership,
+  makes the joined household the default, and keeps any solo household.
+  **No household switcher UI yet — needed by 1.7.**
+- Invite management is owner-only (tighter than §9.3 default, relaxable).
+- Owner cannot leave or be removed until ownership transfer exists.
+- Roles are owner/editor only (§9.8 viewer deferred).
+
+### Next steps, in order
+
+1. **1.6 Backfill migration** — dry-run first, additive only, count
+   verification (92 recipes at last check; recount at runtime). Target is
+   Amir's family household **ID resolved at runtime, never by name**.
+   Stamp `householdId` + `createdBy` on recipes; copy
+   `mealPlans/default` → `mealPlans/{householdId}` (copy, never delete —
+   deletion is 1.9(d), last). Idempotent re-runs. Amir approves the prod
+   run explicitly.
+2. **1.7 Household scoping with dual-read** (+ household switcher UI).
+3. **1.8 Enforcement** — hard-gated on the 1.5 onboarding gate above plus
+   1.7 gate; rollback is a flag flip.
+4. **1.9 Hardening** — deny-all rules, CORS, remove dual-read, delete
+   `mealPlans/default` last after a quiet period + export.
+
+Open §9 decisions (none block 1.6): §9.4 favorites/ratings/notes
+household-shared vs per-user; §9.5 household-shared AI key vs per-user
+BYOK (blocks 4.8); §9.6 free-tier limits (blocks 4.7); §9.7 MCP household
+selection (blocks 2.3); §9.9 public collection links vs named-only
+(blocks 3.4).
+
+Side task (parallel, non-blocking): bug reporting from UI + MCP — backlog
+entry in `features.md`, cross-referenced in §12 above (PR #20).
+
+### Working agreements
+
+- Amir merges his own PRs; never merge without his explicit ask.
+- One sub-step = one PR; verify in production before starting the next
+  (~3 min for functions auto-deploy, ~4 min for App Hosting web rollout).
+- No production writes for testing — mock/stub; read-only live checks
+  fine. The 1.6 prod run is a deliberate, Amir-approved exception.
+- IAM grants, key revocation, and other console/security changes need
+  Amir's explicit approval naming the route/role; prefer narrow scopes.
