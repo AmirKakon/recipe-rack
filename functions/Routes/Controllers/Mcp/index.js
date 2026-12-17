@@ -121,6 +121,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
     notes: r.notes || "",
     nutrition: r.nutrition || null,
     imageUrl: r.imageUrl || null,
+    sourceUrl: r.sourceUrl || null,
     isFavorite: !!r.isFavorite,
   });
 
@@ -281,8 +282,15 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
       inputSchema: { id: z.string() },
     },
     async ({ id }) => {
+      // Best-effort title lookup so the confirmation names the recipe, not
+      // just its id; a failed lookup must not block the delete.
+      let title = "";
+      try {
+        title = (await RecipeService.getRecipe(id))?.title || "";
+      } catch {}
       await RecipeService.deleteRecipe(id);
-      return uiResult({ deleted: true, id }, { kind: "notice", title: "Recipe deleted", message: `Recipe ${id} was deleted.` });
+      const message = title ? `“${title}” was deleted.` : `Recipe ${id} was deleted.`;
+      return uiResult({ deleted: true, id }, { kind: "notice", title: "Recipe deleted", message });
     }
   );
 

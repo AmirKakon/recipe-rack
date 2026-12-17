@@ -74,6 +74,7 @@ const normalizeRecipe = (r) => ({
   notes: r.notes || '',
   nutrition: r.nutrition || null,
   imageUrl: r.imageUrl || null,
+  sourceUrl: r.sourceUrl || null,
   isFavorite: !!r.isFavorite,
 });
 
@@ -291,8 +292,15 @@ registerUiTool(
   'delete_recipe',
   { description: 'Delete a recipe by id.', inputSchema: { id: z.string() } },
   async ({ id }) => {
+    // Best-effort title lookup so the confirmation names the recipe, not
+    // just its id; a failed lookup must not block the delete.
+    let title = '';
+    try {
+      title = (await api(`/api/recipes/get/${encodeURIComponent(id)}`))?.data?.title || '';
+    } catch {}
     await api(`/api/recipes/delete/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    return uiOk({ deleted: true, id }, { kind: 'notice', title: 'Recipe deleted', message: `Recipe ${id} was deleted.` });
+    const message = title ? `“${title}” was deleted.` : `Recipe ${id} was deleted.`;
+    return uiOk({ deleted: true, id }, { kind: 'notice', title: 'Recipe deleted', message });
   }
 );
 
@@ -590,7 +598,7 @@ ${source}`;
     if (!found || recipe.ingredients.length === 0) throw new Error(`No recipe could be found at ${url}.`);
     const data = { sourceUrl: url, ...recipe, cuisines: normalizeTags(recipe.cuisines) };
     const preview = normalizeRecipe(data);
-    return uiOk(data, { kind: 'recipe', notice: 'Imported recipe — not saved yet.', recipe: preview });
+    return uiOk(data, { kind: 'recipe', notice: 'Imported recipe — not saved yet.', unsaved: true, recipe: preview });
   }
 );
 
