@@ -1,3 +1,4 @@
+// Deploy-trigger test (2026-12-17): comment-only change verifying that merges to master touching functions/** auto-deploy via the Cloud Build trigger deploy-functions-master.
 const fs = require("fs");
 const path = require("path");
 const { app, logger } = require("../../../setup");
