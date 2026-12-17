@@ -22,7 +22,11 @@ import {
 import { getFirebaseAuth, isFirebaseAuthConfigured } from '@/lib/firebase-client';
 import { setIdTokenProvider } from '@/lib/api-fetch';
 import { RECIPE_API_BASE_URL } from '@/lib/recipes-api';
-import { isIdentityTransition, shouldBootstrap } from '@/lib/auth-utils';
+import {
+  isIdentityTransition,
+  shouldBootstrap,
+  shouldFallbackToRedirect,
+} from '@/lib/auth-utils';
 import {
   joinOutcomeNavigation,
   JOIN_REDIRECT_DELAY_MS,
@@ -147,16 +151,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const auth = getFirebaseAuth();
     if (!auth) return;
     const provider = new GoogleAuthProvider();
+    // Popup first: it keeps the user (and any pending invite) in this
+    // window. Redirect is only a fallback for environments where a popup
+    // genuinely cannot open — and now works same-origin via the
+    // /__/auth/* rewrite. A user-closed popup is an abort, not a reason
+    // to bounce the whole page through redirect sign-in.
     try {
       await signInWithPopup(auth, provider);
     } catch (error) {
       const code = (error as { code?: string })?.code;
-      if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request' ||
-        code === 'auth/operation-not-supported-in-this-environment'
-      ) {
+      if (shouldFallbackToRedirect(code)) {
         await signInWithRedirect(auth, provider);
       } else {
         throw error;

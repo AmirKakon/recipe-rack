@@ -37,8 +37,14 @@ env:
   - variable: NEXT_PUBLIC_FIREBASE_APP_ID
     value: 1:896278309134:web:23b354664cd87fc3684f5f
     availability: [BUILD, RUNTIME]
+  # Same-origin authDomain: this app's own App Hosting domain (already in
+  # Auth authorized domains). next.config.ts rewrites /__/auth/* to the
+  # Firebase handler, so sign-in never leaves this origin — required on
+  # iOS/in-app browsers where cross-domain auth fails with "missing
+  # initial state" due to storage partitioning. Localhost dev ignores
+  # this and uses the default firebaseapp.com handler (resolveAuthDomain).
   - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
-    value: recipe-rack-ighp8.firebaseapp.com
+    value: studio--recipe-rack-ighp8.us-central1.hosted.app
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
     value: recipe-rack-ighp8

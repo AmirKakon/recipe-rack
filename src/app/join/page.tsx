@@ -29,7 +29,7 @@ function JoinInner() {
     | { kind: 'sign-in' }
     | { kind: 'joining' }
     | { kind: 'joined'; householdName: string; alreadyMember: boolean }
-    | { kind: 'error'; message: string }
+    | { kind: 'error'; message: string; signInFailed?: boolean }
   >({ kind: 'loading' });
   const attemptedRef = useRef<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -133,7 +133,11 @@ function JoinInner() {
                 disabled={!configured}
                 onClick={() => {
                   signIn().catch(() =>
-                    setState({ kind: 'error', message: 'Sign-in failed. Please try again.' })
+                    setState({
+                      kind: 'error',
+                      message: 'Sign-in failed. Please try again.',
+                      signInFailed: true,
+                    })
                   );
                 }}
               >
@@ -161,9 +165,19 @@ function JoinInner() {
                 <XCircle className="h-5 w-5 text-destructive" />
                 {state.message}
               </p>
-              <p className="text-sm text-muted-foreground">
-                Ask the household owner to send you a fresh invite link.
-              </p>
+              {state.signInFailed ? (
+                <p className="text-sm text-muted-foreground">
+                  If you opened this link inside WhatsApp or another app, its
+                  built-in browser can block Google sign-in. Tap the menu
+                  (⋯) and choose &ldquo;Open in Safari&rdquo; or &ldquo;Open
+                  in Chrome&rdquo;, then try again — the invite link still
+                  works.
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Ask the household owner to send you a fresh invite link.
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
