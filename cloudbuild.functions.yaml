@@ -1,0 +1,45 @@
+# Auto-deploy Cloud Functions on merge to master.
+#
+# App Hosting already deploys the web app automatically on merge, but it does
+# not deploy Cloud Functions. This config is the build half of closing that
+# gap; the trigger itself is created once in the Google Cloud console
+# (Cloud Build -> Triggers -> Create trigger):
+#
+#   Event:           Push to a branch
+#   Repository:      AmirKakon/recipe-rack (connect it if prompted)
+#   Branch:          ^master$
+#   Included files:  functions/**
+#                    firebase.json
+#                    cloudbuild.functions.yaml
+#   Configuration:   Cloud Build configuration file
+#   Location:        /cloudbuild.functions.yaml
+#
+# Merging this file alone deploys nothing until that trigger exists. After
+# creating the trigger, run it once manually to deploy functions changes
+# that are already merged.
+#
+# Authentication: no keys or secrets. firebase-tools uses Application
+# Default Credentials from the build's service account. That service
+# account needs permission to deploy functions; recommended roles:
+#   - roles/cloudfunctions.developer
+#   - roles/iam.serviceAccountUser, scoped to the functions runtime
+#     service account (not project-wide if avoidable)
+#   - roles/run.admin (2nd-gen functions run on Cloud Run)
+#   - roles/serviceusage.serviceUsageConsumer
+# If the deploy still fails on permissions, check the exact missing
+# permission in the build log before broadening; roles/firebase.admin
+# also works but is much wider than needed.
+
+steps:
+  - name: node:22
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        npm ci --prefix functions
+        npx --yes firebase-tools@16 deploy \
+          --only functions \
+          --project recipe-rack-ighp8 \
+          --non-interactive
+
+timeout: 1200s
