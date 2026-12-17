@@ -103,6 +103,26 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
     };
   };
 
+  // Same normalization the local server applies, so the UI never sees raw
+  // Firestore docs (legacy field shapes, missing fields) in structuredContent.
+  // Text results stay as they were for non-Apps hosts.
+  const normalizeRecipe = (r) => ({
+    id: r.id,
+    title: r.title,
+    kosherCategory: r.kosherCategory || null,
+    cuisines: Array.isArray(r.cuisines) ? r.cuisines : r.cuisine ? [r.cuisine] : [],
+    ingredients: r.ingredients || [],
+    instructions: Array.isArray(r.instructions) ? r.instructions : r.instructions ? [r.instructions] : [],
+    prepTime: r.prepTime || "",
+    cookTime: r.cookTime || "",
+    servingSize: r.servingSize || "",
+    rating: r.rating || null,
+    notes: r.notes || "",
+    nutrition: r.nutrition || null,
+    imageUrl: r.imageUrl || null,
+    isFavorite: !!r.isFavorite,
+  });
+
   const summarize = (r) => ({
     id: r.id,
     title: r.title,
@@ -157,9 +177,9 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
   // fails, fall back to what we already know rather than failing the write.
   const recipeCard = async (id, notice, fallback) => {
     try {
-      return { kind: "recipe", notice, recipe: await RecipeService.getRecipe(id) };
+      return { kind: "recipe", notice, recipe: normalizeRecipe(await RecipeService.getRecipe(id)) };
     } catch {
-      return { kind: "recipe", notice, recipe: fallback };
+      return { kind: "recipe", notice, recipe: normalizeRecipe(fallback) };
     }
   };
 
@@ -206,7 +226,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
     },
     async ({ id }) => {
       const recipe = await RecipeService.getRecipe(id);
-      return { ...textResult(recipe), structuredContent: recipe };
+      return { ...textResult(recipe), structuredContent: normalizeRecipe(recipe) };
     }
   );
 

@@ -25,15 +25,18 @@
   .chip { background: var(--chip); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); }
   .meta { display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 6px; }
-  ul, ol { margin: 0; padding-left: 20px; }
+  ul, ol { margin: 0; padding-inline-start: 20px; }
   li { margin: 3px 0; }
   .qty { font-weight: 600; }
-  .notes { border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); white-space: pre-wrap; }
+  .notes { border-inline-start: 3px solid var(--line); padding-inline-start: 10px; color: var(--muted); white-space: pre-wrap; text-align: start; }
   .msg { color: var(--muted); text-align: center; padding: 24px 0; }
   .err { color: #cf222e; font-size: 12px; margin-top: 6px; }
+  .tap-err { margin: 0 0 12px; }
+  /* User content may be Hebrew: let each block pick its own direction. */
+  [dir="auto"] { unicode-bidi: plaintext; text-align: start; }
   .notice { background: var(--chip); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; color: var(--muted); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
-  button.tile, .tile { text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px; padding: 12px; font: inherit; }
+  button.tile, .tile { text-align: start; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px; padding: 12px; font: inherit; }
   button.tile { cursor: pointer; width: 100%; }
   button.tile:hover { border-color: var(--accent); }
   button.tile:disabled { opacity: .6; cursor: default; }
@@ -44,10 +47,10 @@
   .meal { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .meal:last-child { border-bottom: none; }
   .meal .slot { flex: 0 0 76px; color: var(--muted); font-size: 12px; text-transform: capitalize; }
-  button.link { border: none; background: none; padding: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
+  button.link { border: none; background: none; padding: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: start; }
   button.link:hover { color: var(--accent); text-decoration: underline; }
   button.link:disabled { opacity: .6; cursor: default; }
-  .checklist { list-style: none; padding-left: 0; }
+  .checklist { list-style: none; padding-inline-start: 0; }
   .checklist li { margin: 5px 0; }
   .checklist label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
   .checklist input { flex: none; }
@@ -79,6 +82,39 @@ const isHttps = (url) => { try { return new URL(url).protocol === 'https:'; } ca
 
 const asList = (value) => (Array.isArray(value) ? value : value ? String(value).split(/\r?\n/).filter(Boolean) : []);
 
+// Payloads are normally well-shaped, but legacy/manual data can be missing
+// fields or use older shapes. Coerce defensively so the UI degrades to
+// fallbacks instead of showing "undefined" or throwing mid-render.
+const asArray = (value) => (Array.isArray(value) ? value : []);
+const asObjects = (value) => asArray(value).filter((v) => v && typeof v === 'object');
+const asText = (value) => (value == null ? '' : String(value));
+const asTags = (value) => asList(value).map(asText).map((t) => t.trim()).filter(Boolean);
+// Ingredients are {name, quantity} objects; tolerate plain strings (array or
+// newline-joined) from older data.
+const asIngredients = (value) =>
+  (Array.isArray(value) ? value : asList(value))
+    .map((i) => (typeof i === 'string' ? { name: i, quantity: '' } : i && typeof i === 'object' ? { name: asText(i.name), quantity: asText(i.quantity) } : null))
+    .filter((i) => i && i.name);
+
+// Ratings can be fractional (servers accept any number 1-5) or, in legacy
+// data, out of range. Clamp and round to the nearest half star; always 5 glyphs.
+function starRating(rating) {
+  const value = Math.min(5, Math.max(0, Number(rating) || 0));
+  const rounded = Math.round(value * 2) / 2;
+  const full = Math.floor(rounded);
+  const half = rounded - full === 0.5;
+  return '★'.repeat(full) + (half ? '⯪' : '') + '☆'.repeat(5 - full - (half ? 1 : 0));
+}
+
+// servingSize is free text and may already say "Serves 4" (the import prompt
+// asks for it as written). Only prefix plain counts/ranges ("4", "4-6");
+// anything else ("12 cookies", "4 servings") reads fine as-is.
+function servingLabel(servingSize) {
+  const text = asText(servingSize).trim().replace(/^serves?\s*:?\s*/i, '');
+  if (!text) return '';
+  return /^[\d\s\-–\/]+$/.test(text) ? `Serves ${text}` : text;
+}
+
 // View history for tap-through navigation: opening a recipe from a list,
 // meal plan, or suggestions remembers that view (and scroll position) so the
 // recipe card can offer a way back. A fresh tool result resets the history,
@@ -100,44 +136,55 @@ function goBack() {
 }
 
 // Opens a recipe in place of the current view (list grid, meal plan, suggestions).
+// Last tap wins: if the user taps another recipe while a load is in flight,
+// the earlier response is discarded when it arrives, so it can't overwrite
+// the later card or add a duplicate back-stack entry.
+let openRecipeSeq = 0;
 async function openRecipe(id, button) {
+  const seq = ++openRecipeSeq;
   if (button) button.disabled = true;
   const previousData = currentData;
   const previousScrollY = window.scrollY;
   try {
     const result = await app.callServerTool({ name: 'get_recipe', arguments: { id } });
+    if (seq !== openRecipeSeq) return;
     if (result.isError || !result.structuredContent) throw new Error('load failed');
     if (previousData) viewStack.push({ data: previousData, scrollY: previousScrollY });
     render(result.structuredContent);
     window.scrollTo(0, 0);
   } catch {
-    if (button) {
-      button.disabled = false;
-      button.after(el('div', { class: 'err', text: 'Could not load this recipe.' }));
-    }
+    if (seq !== openRecipeSeq) return;
+    if (button) button.disabled = false;
+    // One replaceable error above the view, not one per failed tap inside
+    // the grid/rows (which also broke their layout).
+    root.querySelector('.tap-err')?.remove();
+    root.prepend(el('div', { class: 'err tap-err', role: 'alert', text: 'Could not load this recipe.' }));
   }
 }
 
 function recipeTile(recipe) {
-  const sub = [recipe.kosherCategory, ...asList(recipe.cuisines)].filter(Boolean).join(' · ');
+  const sub = [asText(recipe.kosherCategory), ...asTags(recipe.cuisines)].filter(Boolean).join(' · ');
   const tile = el('button', { class: 'tile', type: 'button' }, [
-    el('div', { class: 'title', text: `${recipe.isFavorite ? '★ ' : ''}${recipe.title}` }),
-    ...(sub ? [el('div', { class: 'sub', text: sub })] : []),
+    el('div', { class: 'title', dir: 'auto', text: `${recipe.isFavorite ? '★ ' : ''}${asText(recipe.title) || 'Untitled recipe'}` }),
+    ...(sub ? [el('div', { class: 'sub', dir: 'auto', text: sub })] : []),
   ]);
   tile.addEventListener('click', () => openRecipe(recipe.id, tile));
   return tile;
 }
 
 function renderRecipeList(data) {
+  const recipes = asObjects(data.recipes);
   const frag = document.createDocumentFragment();
-  frag.append(el('h1', { text: data.count === 1 ? '1 recipe' : `${data.count} recipes` }));
-  if (!data.recipes?.length) frag.append(el('p', { class: 'msg', text: 'No recipes found.' }));
-  else frag.append(el('div', { class: 'grid' }, data.recipes.map(recipeTile)));
+  frag.append(el('h1', { text: recipes.length === 1 ? '1 recipe' : `${recipes.length} recipes` }));
+  if (!recipes.length) frag.append(el('p', { class: 'msg', text: 'No recipes found.' }));
+  else frag.append(el('div', { class: 'grid' }, recipes.map(recipeTile)));
   root.replaceChildren(frag);
 }
 
 function renderRecipe(recipe, notice) {
-  const steps = asList(recipe.instructions);
+  recipe = recipe && typeof recipe === 'object' ? recipe : {};
+  const steps = asList(recipe.instructions).map(asText).filter(Boolean);
+  const ingredients = asIngredients(recipe.ingredients);
   const frag = document.createDocumentFragment();
   const previous = viewStack[viewStack.length - 1];
   if (previous) {
@@ -151,7 +198,7 @@ function renderRecipe(recipe, notice) {
     frag.append(el('img', { class: 'photo', src: recipe.imageUrl, alt: '', referrerpolicy: 'no-referrer' }));
   }
 
-  const head = [el('h1', { text: recipe.title })];
+  const head = [el('h1', { dir: 'auto', text: asText(recipe.title) || 'Untitled recipe' })];
   const errLine = el('div', { class: 'err', hidden: '' });
   // Unsaved previews (import_recipe_from_url) have no id yet, so no favorite toggle.
   if (recipe.id) {
@@ -166,7 +213,7 @@ function renderRecipe(recipe, notice) {
         recipe.isFavorite = next;
         // Keep the remembered list view in sync so going back shows the new star.
         for (const view of viewStack) {
-          const listed = view.data?.recipes?.find((r) => r.id === recipe.id);
+          const listed = asObjects(view.data?.recipes).find((r) => r.id === recipe.id);
           if (listed) listed.isFavorite = next;
         }
         fav.setAttribute('aria-pressed', String(next));
@@ -182,33 +229,49 @@ function renderRecipe(recipe, notice) {
   }
   frag.append(el('div', { class: 'head' }, head), errLine);
 
-  const tags = [recipe.kosherCategory, ...asList(recipe.cuisines)].filter(Boolean);
-  if (tags.length) frag.append(el('div', { class: 'chips' }, tags.map((t) => el('span', { class: 'chip', text: t }))));
+  const tags = [asText(recipe.kosherCategory), ...asTags(recipe.cuisines)].filter(Boolean);
+  if (tags.length) frag.append(el('div', { class: 'chips' }, tags.map((t) => el('span', { class: 'chip', dir: 'auto', text: t }))));
 
   const meta = [];
-  if (recipe.rating) meta.push(`${'★'.repeat(recipe.rating)}${'☆'.repeat(5 - recipe.rating)}`);
-  if (recipe.prepTime) meta.push(`Prep ${recipe.prepTime}`);
-  if (recipe.cookTime) meta.push(`Cook ${recipe.cookTime}`);
-  if (recipe.servingSize) meta.push(`Serves ${recipe.servingSize}`);
-  if (meta.length) frag.append(el('div', { class: 'meta' }, meta.map((m) => el('span', { text: m }))));
+  if (recipe.rating) meta.push(starRating(recipe.rating));
+  if (recipe.prepTime) meta.push(`Prep ${asText(recipe.prepTime)}`);
+  if (recipe.cookTime) meta.push(`Cook ${asText(recipe.cookTime)}`);
+  const serving = servingLabel(recipe.servingSize);
+  if (serving) meta.push(serving);
+  if (meta.length) frag.append(el('div', { class: 'meta' }, meta.map((m) => el('span', { dir: 'auto', text: m }))));
 
-  if (recipe.ingredients?.length) {
-    frag.append(el('h2', { text: 'Ingredients' }), el('ul', {}, recipe.ingredients.map((i) =>
-      el('li', {}, [i.quantity ? el('span', { class: 'qty', text: `${i.quantity} ` }) : '', i.name]))));
+  const nutrition = recipe.nutrition && typeof recipe.nutrition === 'object' ? recipe.nutrition : {};
+  const nutritionFacts = [
+    ['Calories', nutrition.calories],
+    ['Protein', nutrition.protein],
+    ['Carbs', nutrition.carbs],
+    ['Fat', nutrition.fat],
+  ].filter(([, value]) => asText(value).trim());
+  if (nutritionFacts.length) {
+    frag.append(
+      el('h2', { text: 'Nutrition' }),
+      el('div', { class: 'meta' }, nutritionFacts.map(([label, value]) => el('span', { dir: 'auto', text: `${label}: ${asText(value).trim()}` })))
+    );
+  }
+
+  if (ingredients.length) {
+    frag.append(el('h2', { text: 'Ingredients' }), el('ul', {}, ingredients.map((i) =>
+      el('li', { dir: 'auto' }, [i.quantity ? el('span', { class: 'qty', text: `${i.quantity} ` }) : '', i.name]))));
   }
   if (steps.length) {
-    frag.append(el('h2', { text: 'Instructions' }), el('ol', {}, steps.map((s) => el('li', { text: s }))));
+    frag.append(el('h2', { text: 'Instructions' }), el('ol', {}, steps.map((s) => el('li', { dir: 'auto', text: s }))));
   }
-  if (recipe.notes) frag.append(el('h2', { text: 'Notes' }), el('div', { class: 'notes', text: recipe.notes }));
+  if (recipe.notes) frag.append(el('h2', { text: 'Notes' }), el('div', { class: 'notes', dir: 'auto', text: asText(recipe.notes) }));
 
   root.replaceChildren(frag);
 }
 
 const MEAL_ORDER = { breakfast: 0, lunch: 1, dinner: 2 };
 const dayLabel = (date) => {
+  if (!date) return 'Undated';
   const parsed = new Date(`${date}T00:00:00`);
   return Number.isNaN(parsed.getTime())
-    ? date
+    ? asText(date)
     : parsed.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 };
 
@@ -216,8 +279,8 @@ function renderMealPlan(data) {
   const frag = document.createDocumentFragment();
   if (data.notice) frag.append(el('div', { class: 'notice', text: data.notice }));
   frag.append(el('h1', { text: 'Meal plan' }));
-  const entries = [...(data.entries || [])].sort(
-    (a, b) => a.date.localeCompare(b.date) || (MEAL_ORDER[a.mealType] ?? 9) - (MEAL_ORDER[b.mealType] ?? 9)
+  const entries = asObjects(data.entries).sort(
+    (a, b) => asText(a.date).localeCompare(asText(b.date)) || (MEAL_ORDER[a.mealType] ?? 9) - (MEAL_ORDER[b.mealType] ?? 9)
   );
   if (!entries.length) {
     frag.append(el('p', { class: 'msg', text: 'Nothing planned yet.' }));
@@ -230,13 +293,13 @@ function renderMealPlan(data) {
       daySection = el('div', { class: 'day' }, [el('h2', { text: dayLabel(entry.date) })]);
       frag.append(daySection);
     }
-    const title = entry.recipeTitle || entry.recipeId;
-    let titleNode = el('span', { text: title });
+    const title = asText(entry.recipeTitle) || asText(entry.recipeId) || 'Untitled recipe';
+    let titleNode = el('span', { dir: 'auto', text: title });
     if (entry.recipeId) {
-      titleNode = el('button', { class: 'link', type: 'button', text: title });
+      titleNode = el('button', { class: 'link', type: 'button', dir: 'auto', text: title });
       titleNode.addEventListener('click', () => openRecipe(entry.recipeId, titleNode));
     }
-    daySection.append(el('div', { class: 'meal' }, [el('span', { class: 'slot', text: entry.mealType }), titleNode]));
+    daySection.append(el('div', { class: 'meal' }, [el('span', { class: 'slot', text: asText(entry.mealType) }), titleNode]));
   }
   root.replaceChildren(frag);
 }
@@ -244,12 +307,12 @@ function renderMealPlan(data) {
 function renderSuggestions(data) {
   const frag = document.createDocumentFragment();
   frag.append(el('h1', { text: 'Suggestions' }));
-  if (data.overallReasoning) frag.append(el('p', { class: 'notes', text: data.overallReasoning }));
-  const tiles = (data.suggestions || []).map((s) => {
+  if (data.overallReasoning) frag.append(el('p', { class: 'notes', dir: 'auto', text: asText(data.overallReasoning) }));
+  const tiles = asObjects(data.suggestions).map((s) => {
     const children = [
-      el('div', { class: 'title', text: s.title }),
+      el('div', { class: 'title', dir: 'auto', text: asText(s.title) || 'Untitled recipe' }),
       el('div', { class: 'sub', text: s.type === 'existing' ? 'From your collection' : 'New idea' }),
-      ...(s.reasoning ? [el('div', { class: 'sub', text: s.reasoning })] : []),
+      ...(s.reasoning ? [el('div', { class: 'sub', dir: 'auto', text: asText(s.reasoning) })] : []),
     ];
     if (s.type === 'existing' && s.id) {
       const tile = el('button', { class: 'tile', type: 'button' }, children);
@@ -266,13 +329,20 @@ function renderSuggestions(data) {
 function renderShoppingList(data) {
   const frag = document.createDocumentFragment();
   frag.append(el('h1', { text: 'Shopping list' }));
-  for (const group of data.groups || []) {
-    frag.append(el('h2', { text: group.aisle }));
-    const items = (group.items || []).map((item) => {
-      const label = el('span', {}, [
+  const groups = asObjects(data.groups);
+  for (const group of groups) {
+    frag.append(el('h2', { dir: 'auto', text: asText(group.aisle) || 'Other' }));
+    const rawItems = Array.isArray(group.items) ? group.items : asList(group.items);
+    const items = rawItems
+      .map((i) => (typeof i === 'string' ? { name: i } : i))
+      .filter((i) => i && typeof i === 'object' && asText(i.name))
+      .map((raw) => {
+      const item = { name: asText(raw.name), quantity: asText(raw.quantity) };
+      const forRecipes = asTags(raw.recipes);
+      const label = el('span', { dir: 'auto' }, [
         ...(item.quantity ? [el('span', { class: 'qty', text: `${item.quantity} ` })] : []),
         item.name,
-        ...(item.recipes?.length ? [el('span', { class: 'for', text: ` — ${item.recipes.join(', ')}` })] : []),
+        ...(forRecipes.length ? [el('span', { class: 'for', text: ` — ${forRecipes.join(', ')}` })] : []),
       ]);
       const checkbox = el('input', { type: 'checkbox' });
       checkbox.addEventListener('change', () => label.classList.toggle('done', checkbox.checked));
@@ -280,28 +350,29 @@ function renderShoppingList(data) {
     });
     frag.append(el('ul', { class: 'checklist' }, items));
   }
-  if (!data.groups?.length) frag.append(el('p', { class: 'msg', text: 'Nothing to buy.' }));
+  if (!groups.length) frag.append(el('p', { class: 'msg', text: 'Nothing to buy.' }));
   root.replaceChildren(frag);
 }
 
 function renderKosher(data) {
   const frag = document.createDocumentFragment();
-  frag.append(el('h1', { text: data.title || 'Kosher category' }));
-  frag.append(el('div', { class: 'chips' }, [el('span', { class: 'badge', text: data.category })]));
-  if (data.reasoning) frag.append(el('p', { class: 'notes', text: data.reasoning }));
+  frag.append(el('h1', { dir: 'auto', text: asText(data.title) || 'Kosher category' }));
+  frag.append(el('div', { class: 'chips' }, [el('span', { class: 'badge', text: asText(data.category) || 'unknown' })]));
+  if (data.reasoning) frag.append(el('p', { class: 'notes', dir: 'auto', text: asText(data.reasoning) }));
   root.replaceChildren(frag);
 }
 
 function renderNotice(data) {
   const frag = document.createDocumentFragment();
-  frag.append(el('h1', { text: data.title || 'Done' }));
-  if (data.message) frag.append(el('p', { class: 'notes', text: data.message }));
+  frag.append(el('h1', { dir: 'auto', text: asText(data.title) || 'Done' }));
+  if (data.message) frag.append(el('p', { class: 'notes', dir: 'auto', text: asText(data.message) }));
   root.replaceChildren(frag);
 }
 
 // Dispatch on the structuredContent shape each tool returns. A bare recipe
 // object (get_recipe, unchanged from the first MCP Apps release) has no `kind`.
 function render(data) {
+  data = data && typeof data === 'object' ? data : {};
   currentData = data;
   switch (data?.kind) {
     case 'recipe-list': return renderRecipeList(data);
@@ -312,16 +383,43 @@ function render(data) {
     case 'kosher': return renderKosher(data);
     case 'notice': return renderNotice(data);
     default:
-      if (data?.title) return renderRecipe(data);
+      if (data.title || data.id || data.ingredients || data.instructions) return renderRecipe(data);
       root.replaceChildren(el('p', { class: 'msg', text: 'Nothing to show.' }));
   }
 }
 
+// Text parts of a tool result, for surfacing server messages. Rendered via
+// textContent only, so server text can't inject markup.
+const resultText = (result) =>
+  asArray(result?.content)
+    .filter((part) => part && part.type === 'text' && part.text)
+    .map((part) => asText(part.text).trim())
+    .filter(Boolean)
+    .join('\n');
+
 app.ontoolresult = (result) => {
   // A new tool result is a fresh view: forget any tap-through history.
   viewStack.length = 0;
-  if (result.isError) root.replaceChildren(el('p', { class: 'msg', text: 'Something went wrong.' }));
-  else if (result.structuredContent) render(result.structuredContent);
+  if (result.isError) {
+    const detail = resultText(result).replace(/^Error:\s*/i, '');
+    const frag = document.createDocumentFragment();
+    frag.append(el('p', { class: 'msg', text: 'Something went wrong.' }));
+    if (detail) frag.append(el('div', { class: 'notice', dir: 'auto', text: detail }));
+    root.replaceChildren(frag);
+  } else if (result.structuredContent) {
+    render(result.structuredContent);
+  } else {
+    // No structured data for this view: never leave the previous view up as
+    // if it were current. Every Recipe Rack tool returns structuredContent,
+    // so this is a fallback — show the result's text if it sent any.
+    currentData = null;
+    const text = resultText(result);
+    root.replaceChildren(
+      text
+        ? el('div', { class: 'notice', dir: 'auto', text })
+        : el('p', { class: 'msg', text: 'Nothing to show.' })
+    );
+  }
 };
 
 await app.connect();
