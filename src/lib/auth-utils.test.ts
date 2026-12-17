@@ -5,6 +5,9 @@ import {
   shoppingListKey,
   isIdentityTransition,
   shouldBootstrap,
+  resolveAuthDomain,
+  shouldFallbackToRedirect,
+  DEFAULT_FIREBASE_AUTH_DOMAIN,
 } from './auth-utils.ts';
 
 test('persisted recipe cache is keyed per user', () => {
@@ -36,6 +39,29 @@ test('bootstrap runs once per uid per session', () => {
   done.add('uid-a');
   assert.equal(shouldBootstrap('uid-a', done), false);
   assert.equal(shouldBootstrap('uid-b', done), true);
+});
+
+test('authDomain is same-origin in prod, firebaseapp.com on localhost', () => {
+  const prod = 'studio--recipe-rack-ighp8.us-central1.hosted.app';
+  assert.equal(resolveAuthDomain(prod, prod), prod);
+  assert.equal(resolveAuthDomain(prod, 'localhost'), DEFAULT_FIREBASE_AUTH_DOMAIN);
+  assert.equal(resolveAuthDomain(prod, '127.0.0.1'), DEFAULT_FIREBASE_AUTH_DOMAIN);
+  assert.equal(resolveAuthDomain(prod, '[::1]'), DEFAULT_FIREBASE_AUTH_DOMAIN);
+  assert.equal(resolveAuthDomain(undefined, prod), DEFAULT_FIREBASE_AUTH_DOMAIN);
+  assert.equal(resolveAuthDomain('  ', prod), DEFAULT_FIREBASE_AUTH_DOMAIN);
+  assert.equal(resolveAuthDomain(undefined, undefined), DEFAULT_FIREBASE_AUTH_DOMAIN);
+});
+
+test('redirect fallback only when popup cannot open, not on user abort', () => {
+  assert.equal(shouldFallbackToRedirect('auth/popup-blocked'), true);
+  assert.equal(
+    shouldFallbackToRedirect('auth/operation-not-supported-in-this-environment'),
+    true
+  );
+  assert.equal(shouldFallbackToRedirect('auth/popup-closed-by-user'), false);
+  assert.equal(shouldFallbackToRedirect('auth/cancelled-popup-request'), false);
+  assert.equal(shouldFallbackToRedirect('auth/network-request-failed'), false);
+  assert.equal(shouldFallbackToRedirect(undefined), false);
 });
 
 import { inviteCodeFromSearch, buildInviteLink } from './invite-utils.ts';

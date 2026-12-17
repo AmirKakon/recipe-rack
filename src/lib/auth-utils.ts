@@ -30,6 +30,49 @@ export function isIdentityTransition(
   return previousUid !== nextUid;
 }
 
+/** Firebase-hosted auth handler domain (cross-origin from the app). */
+export const DEFAULT_FIREBASE_AUTH_DOMAIN = 'recipe-rack-ighp8.firebaseapp.com';
+
+/**
+ * Which authDomain to hand Firebase Auth.
+ *
+ * In production the app is served from its App Hosting domain and
+ * NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN is set to that same domain, with
+ * next.config.ts rewriting /__/auth/* to the Firebase handler. Same-origin
+ * auth is required on iOS Safari / in-app browsers (WhatsApp etc.), where
+ * storage partitioning breaks the cross-domain redirect flow with
+ * "missing initial state".
+ *
+ * On localhost there is no same-origin handler to proxy to (and the
+ * configured production domain would bounce dev sign-ins to prod), so local
+ * dev keeps the default firebaseapp.com handler, which is in the project's
+ * authorized domains.
+ */
+export function resolveAuthDomain(
+  configured: string | undefined | null,
+  hostname: string | undefined | null
+): string {
+  const host = (hostname ?? '').toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+    return DEFAULT_FIREBASE_AUTH_DOMAIN;
+  }
+  return configured?.trim() || DEFAULT_FIREBASE_AUTH_DOMAIN;
+}
+
+/**
+ * Popup sign-in is preferred (same window, no redirect state to lose).
+ * Only fall back to redirect when a popup genuinely cannot open.
+ * popup-closed-by-user / cancelled-popup-request mean the user aborted —
+ * silently starting a full-page redirect then is what stranded invitees
+ * on the Firebase error page, so those must surface as errors instead.
+ */
+export function shouldFallbackToRedirect(errorCode: string | undefined | null): boolean {
+  return (
+    errorCode === 'auth/popup-blocked' ||
+    errorCode === 'auth/operation-not-supported-in-this-environment'
+  );
+}
+
 /**
  * Bootstrap should run once per uid per session; a failed attempt is not
  * recorded, so it retries on the next sign-in / page load.

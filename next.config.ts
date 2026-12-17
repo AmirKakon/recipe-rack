@@ -14,6 +14,25 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '20mb',
     },
   },
+  // Serve the Firebase Auth handler same-origin. authDomain is set to this
+  // app's own domain (see apphosting.yaml + resolveAuthDomain), so sign-in
+  // requests /__/auth/* here and we proxy them to the Firebase-hosted
+  // handler. Cross-domain auth (firebaseapp.com) breaks on iOS Safari and
+  // in-app browsers (WhatsApp etc.) where storage partitioning makes the
+  // redirect flow fail with "missing initial state". /__/firebase/* is
+  // proxied too because the handler fetches its config from there.
+  async rewrites() {
+    return [
+      {
+        source: '/__/auth/:path*',
+        destination: 'https://recipe-rack-ighp8.firebaseapp.com/__/auth/:path*',
+      },
+      {
+        source: '/__/firebase/:path*',
+        destination: 'https://recipe-rack-ighp8.firebaseapp.com/__/firebase/:path*',
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {
