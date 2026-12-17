@@ -344,7 +344,9 @@ key to the signed-in user's key through the same layer.
 ## 7. Phased implementation plan
 
 Each phase: PR(s) for Amir's review, mocked tests, no production writes in
-testing, auto-deploy on merge as today.
+testing, auto-deploy on merge as today. **§11 breaks each phase into small,
+sequential, PR-sized sub-steps** with verification gates and rollback notes —
+that is the working checklist; this section is the summary.
 
 ### Phase 1 — Auth + scoping (foundation) · size: L · risk: medium
 
@@ -454,3 +456,461 @@ because it is the only phase that spends money and handles secrets.
 - **Direct client Firestore access with security rules**: fewer function
   hops, but duplicates authorization in rules + services and complicates
   MCP/REST parity. Rejected; deny-all rules + service-layer auth (§3.4).
+
+## 11. Sub-step breakdown (working checklist)
+
+Amir's direction (2026-12-17): break each phase into smaller sections so
+everything is verified working before the next step, and nothing breaks.
+Rules for every sub-step below:
+
+- **One sub-step = one PR** (docs/config-only steps may be smaller), reviewed
+  and merged by Amir; auto-deploy on merge as today.
+- **Additive before restrictive.** New fields/endpoints/flags land first and
+  are verified in production; only then does anything start *requiring* them.
+  Enforcement is always its own sub-step, never bundled with the feature it
+  enforces.
+- **Verify gate before proceeding.** Each sub-step lists a "Done when" check.
+  The next sub-step does not start until that check passes in production
+  (not just in tests).
+- **Rollback is a redeploy** unless stated otherwise: because changes are
+  additive, reverting the PR restores prior behavior and old code ignores
+  new data. The few irreversible steps are marked ⚠️ and placed last.
+- **Owner tags**: `[Amir]` = needs Amir's action/approval (console change,
+  merge, secret, IAM, family coordination); `[code]` = code-only PR;
+  `[both]` = code PR plus an Amir action to land/verify it.
+- Mocked tests only; no production writes in testing (existing practice).
+  Production verification is read-only or done by Amir/family using the app.
+
+### Phase 1 — Auth + scoping, in 9 sub-steps
+
+**1.1 Decisions + enable Firebase Auth** `[Amir]`
+- Changes: answer blocking §9 questions (9.1 household-first, 9.2 providers,
+  9.3 invite flow, 9.8 viewer role); enable Google sign-in (and email link
+  if chosen) in Firebase console; add web config values.
+- Depends on: this doc approved. Blocks: 1.2–1.4 details.
+- Verify: test sign-in works against the project (console/Auth emulator or
+  a throwaway page); no app behavior changed yet.
+- Breaks/rollback: nothing user-facing; disabling the provider undoes it.
+- Done when: Amir can sign in with Google against `recipe-rack-ighp8` and
+  the §9 answers above are recorded in this doc.
+
+**1.2 User/household data model + bootstrap endpoint** `[code]`
+- Changes: `users/{uid}`, `households/{id}` shapes (§3.1); idempotent
+  `POST /api/me/bootstrap` creating user doc + solo household on first
+  sign-in; membership-check helper in service layer (unused by existing
+  routes yet).
+- Depends on: 1.1.
+- Verify: mocked unit tests (bootstrap idempotency, membership roles);
+  manual call with Amir's real ID token creates exactly one user + household.
+- Breaks/rollback: purely additive collections/endpoints; revert PR.
+- Done when: bootstrap works in prod for Amir, existing app untouched.
+
+**1.3 Auth middleware in log-only mode** `[code]`
+- Changes: Express middleware verifying `Authorization: Bearer` ID tokens
+  (§2), attaching `req.user`; `AUTH_REQUIRED=false` → log
+  authenticated/anonymous per route, never reject. Structured logs only
+  (no tokens logged).
+- Depends on: 1.2.
+- Verify: tests for valid/expired/absent token; prod logs show anonymous
+  traffic as today and Amir's calls as authenticated once 1.4 ships;
+  zero 401s introduced.
+- Breaks/rollback: a middleware bug could 500 requests → keep it
+  fail-open in log-only mode (catch verify errors, log, continue);
+  rollback = env flag off / revert.
+- Done when: a few days of logs (or one full family usage cycle) show
+  expected auth states and no errors.
+
+**1.4 Web sign-in UI + token plumbing (optional sign-in)** `[both]`
+- Changes: sign-in/out UI, token-attaching fetch wrapper, TanStack Query
+  keys + localStorage cache keyed by uid (§2). Signing in is *optional*;
+  signed-out use works exactly as today.
+- Depends on: 1.3 (so tokens are observed), 1.2 (bootstrap on sign-in).
+- Verify: Amir signs in/out on phone + desktop; recipes/plan identical
+  signed in or out; cache does not leak across account switch on one device.
+- Breaks/rollback: cache-keying bugs could show stale/empty list →
+  cache version bump forces refetch; rollback = revert (server unaffected).
+- Done when: Amir + at least one family member have signed in successfully
+  and see the unchanged rack.
+
+**1.5 Invites + family onboarding** `[both]`
+- Changes: invite creation/acceptance per §9.3 decision (email link or
+  code), household member management UI (list, role, remove). Create the
+  "Kakon family" household owned by Amir; invite everyone who uses the
+  rack today.
+- Depends on: 1.4. Blocked by: §9.3 (invite flow), §9.8 (viewer role).
+- Verify: a family member accepts an invite and appears as member with the
+  right role; non-member cannot accept twice / expired invite rejected
+  (tests + one real acceptance).
+- Breaks/rollback: invite-token bugs could add wrong person → signed,
+  expiring, single-use tokens; owner can remove members; feature is inert
+  until enforcement (1.8), so no access changes yet.
+- Done when: **every current family user is a household member and has
+  signed in at least once.** This is the hard gate for enforcement.
+
+**1.6 Migration backfill (additive) + count verification** `[both]`
+- Changes: backfill script (§3.5 step 1) with dry-run mode: stamp
+  `householdId` + `createdBy` on all recipes, copy
+  `mealPlans/default` → `mealPlans/{householdId}` (original untouched).
+  Composite indexes (`firestore.indexes.json`) deployed first so scoped
+  queries are ready.
+- Depends on: 1.5 (household + members exist). Amir runs/approves the
+  script against production (it is a production write, done deliberately,
+  not in tests).
+- Verify: dry-run report first (counts it *would* change); after run,
+  counts match exactly (recipes stamped = total, e.g. 92; plan entries
+  equal); spot-check several recipes + plan in console/UI; re-running the
+  script is a no-op (idempotent).
+- Breaks/rollback: wrong household stamp → script is re-runnable with
+  corrected mapping; old code ignores new fields, so app behavior is
+  unchanged throughout; `mealPlans/default` still authoritative.
+- Done when: verification counts match and a re-run changes nothing.
+
+**1.7 Household scoping with dual-read** `[code]`
+- Changes: Recipes/MealPlan services take `householdId`, check membership,
+  404-not-403 cross-household (§3.1); queries scoped by household;
+  **dual-read fallback**: docs lacking `householdId` treated as legacy
+  household (§3.5 step 2); meal plan reads `mealPlans/{householdId}` with
+  fallback to `default`. Still no auth *requirement* — anonymous requests
+  map to the legacy household so nothing breaks yet.
+- Depends on: 1.6 (data stamped), 1.3 (identity available when present).
+- Verify: mocked tests incl. cross-household 404 and dual-read paths;
+  prod: signed-in family sees identical rack/plan; anonymous still works;
+  logs show zero dual-read fallbacks after a usage cycle (proves backfill
+  complete).
+- Breaks/rollback: scoping bug could hide recipes → dual-read + anonymous
+  legacy mapping bound the blast radius; rollback = revert PR (data fields
+  remain, harmless).
+- Done when: family usage is normal signed-in, and fallback-hit logs are
+  zero.
+
+**1.8 Enforce auth** `[both]` ⚠️ behavior-changing
+- Changes: `AUTH_REQUIRED=true`: API + web require sign-in; anonymous
+  requests get 401 with a friendly sign-in page in the web app. MCP
+  endpoint is *not* flipped here (that's Phase 2's grace period), but its
+  unauthenticated use is now the only open surface and is logged.
+- Depends on: 1.5 gate (all family onboarded) + 1.7 gate. Amir flips the
+  flag / merges, ideally at a time family is reachable.
+- Verify: signed-out browser sees sign-in, not data; each family member
+  signs in and sees the rack; logs show no legitimate-user 401s after
+  the first day.
+- Breaks/rollback: someone locked out → flip flag back to log-only
+  (minutes, no deploy of new code if flag is env/config); data untouched.
+- Done when: a full week (or agreed period) of enforced auth with no
+  lockouts and no rollback.
+
+**1.9 Hardening + cleanup** `[both]` ⚠️ contains the irreversible step
+- Changes, in order, each verified before the next: (a) deny-all
+  Firestore rules (§3.4) deployed; (b) CORS tightened from `origin: true`
+  to app origins for REST (MCP stays permissive, §8); (c) remove dual-read
+  fallback + anonymous legacy mapping; (d) ⚠️ after a quiet period
+  (≥2 weeks post-1.8), delete `mealPlans/default`.
+- Depends on: 1.8 gate. Amir approves rules deploy + deletion explicitly.
+- Verify: (a) direct client Firestore read is denied, app unaffected
+  (Admin SDK path); (b) web app works, cross-origin REST from a random
+  origin is blocked; (c) tests + prod smoke; (d) final count check that
+  `mealPlans/{householdId}` is the live doc before deleting `default`.
+- Breaks/rollback: (a)–(c) revert by redeploy; (d) is irreversible —
+  mitigated by the copy in 1.6, the quiet period, and an export of the
+  doc taken immediately before deletion.
+- Done when: rules deny-all, dual-read gone, legacy doc deleted.
+  **Phase 1 complete: data is private, family unaffected.**
+
+### Phase 2 — MCP tokens, in 7 sub-steps
+
+**2.1 Token model + service** `[code]`
+- Changes: `apiTokens/{id}` (§4): `rr_pat_` generation, SHA-256 hash at
+  rest, scopes (`read`/`write`), expiry, `lastUsedAt`, revocation;
+  resolve-token → uid + scopes in service layer. No endpoint accepts
+  tokens yet.
+- Depends on: Phase 1 complete (identity + households exist).
+- Verify: mocked tests (hash-only storage, expired/revoked rejected,
+  scope checks); plaintext token never appears in logs/DB fixtures.
+- Breaks/rollback: none user-facing; revert PR.
+- Done when: token lifecycle tests pass and a token can be minted/revoked
+  via test harness against staging data.
+
+**2.2 Token issuance UI** `[both]`
+- Changes: "AI assistants" settings page: create (name, scopes, expiry),
+  show-once display, list with last-used, revoke. Requires signed-in
+  session (Phase 1).
+- Depends on: 2.1.
+- Verify: Amir creates a read token and a write token, sees each once,
+  revokes one; list never re-shows plaintext.
+- Breaks/rollback: UI bug could leak token in page state → show-once
+  component cleared on navigation; a leaked token is revocable in one
+  click; rollback = revert (tokens minted remain valid but unused until
+  2.3 — or revoke-all script if needed).
+- Done when: Amir has minted his real tokens and revoked a test one.
+
+**2.3 Accept PATs on MCP + REST (additive)** `[code]`
+- Changes: Bearer PAT accepted alongside Firebase ID token on REST;
+  MCP controller resolves PAT → uid → default household (§4; §9.7 decides
+  household selection). Unauthenticated MCP calls **still work** but are
+  logged and counted, and tool results carry a deprecation notice.
+- Depends on: 2.2 (tokens exist to test with). Blocked by: §9.7.
+- Verify: Amir's MCP client with PAT lists/reads recipes as himself;
+  same client without PAT still works (with notice); logs distinguish
+  PAT / ID-token / anonymous calls.
+- Breaks/rollback: auth-resolution bug could scope to wrong household →
+  membership check on every call (Phase 1 service layer) bounds it;
+  rollback = revert, open behavior returns.
+- Done when: Amir's and (if applicable) his wife's assistants run on PATs
+  for a usage cycle with correct data.
+
+**2.4 Scopes + tool-list filtering** `[code]`
+- Changes: `read` tokens cannot call write tools; write tools hidden from
+  `tools/list` for read tokens; unauthenticated `tools/list` still allowed
+  for discovery (§4).
+- Depends on: 2.3.
+- Verify: read-token client sees only read tools and write attempts are
+  rejected (tests + manual); write token unaffected.
+- Breaks/rollback: over-filtering could hide tools from legitimate write
+  tokens → filtering keyed strictly on resolved scopes, tested per scope;
+  rollback = revert.
+- Done when: read vs write tool lists verified in a real MCP client.
+
+**2.5 Local stdio server on PAT** `[both]`
+- Changes: `mcp-server/` sends PAT from env var instead of relying on open
+  REST; README updated with setup (URL + token header) for hosted and
+  local.
+- Depends on: 2.3.
+- Verify: local server with PAT passes its mocked suite and a live
+  read-only `list_recipes`; without PAT it errors with setup instructions,
+  not a stack trace.
+- Breaks/rollback: local-only; old version still works until 2.7.
+- Done when: Amir's local setup runs on a PAT.
+
+**2.6 Grace period: measure + warn** `[both]`
+- Changes: no code behavior change; monitor unauthenticated-call counts
+  from 2.3 logging; README + tool-error deprecation notice already live;
+  agree the enforcement date with anyone using the endpoint.
+- Depends on: 2.3–2.5.
+- Verify: unauthenticated calls trend to zero (only health checks /
+  discovery remain); every known user confirmed on a PAT.
+- Breaks/rollback: n/a — this step exists to make 2.7 safe.
+- Done when: **zero unauthenticated tool calls for an agreed window**
+  (e.g. 7 days). Hard gate for 2.7.
+
+**2.7 Enforce MCP/REST token auth** `[both]` ⚠️ behavior-changing
+- Changes: unauthenticated tool calls rejected with setup instructions;
+  REST requires ID token or PAT (already true for web since 1.8; this
+  closes the MCP surface).
+- Depends on: 2.6 gate. Amir merges/flips at an agreed time.
+- Verify: no-token client gets clear auth error; PAT clients unaffected;
+  logs show no legitimate rejections after day one.
+- Breaks/rollback: a forgotten client breaks → it gets instructions, and
+  rollback is reverting to 2.3 behavior (open + logged) in one deploy.
+- Done when: a week enforced with no legitimate breakage.
+  **Phase 2 complete: no open surface remains.**
+
+### Phase 3 — Collections, in 6 sub-steps
+
+**3.1 Collections model + REST CRUD** `[code]`
+- Changes: `collections/{id}` (§6), household-scoped, role-checked CRUD
+  endpoints; `recipes.collectionIds` denormalization defined but not yet
+  written by UI flows.
+- Depends on: Phase 1 (households/roles). Phase 2 not strictly required,
+  but ordered after it per §7 rationale.
+- Verify: mocked tests incl. cross-household 404, viewer cannot write;
+  create/read/update/delete a test collection via API as Amir.
+- Breaks/rollback: additive collection/endpoints; revert PR.
+- Done when: CRUD verified via API, no UI yet, existing app unchanged.
+
+**3.2 Collections UI (list/detail)** `[code]`
+- Changes: collection list + detail pages, create/rename/delete, cover
+  from first recipe photo; empty states.
+- Depends on: 3.1.
+- Verify: Amir creates "Shabbat dinners" in prod UI; family member with
+  editor role sees it; viewer (if enabled) cannot edit.
+- Breaks/rollback: UI-only over 3.1 API; revert PR, data remains readable
+  via API.
+- Done when: family can browse/create collections in the web app.
+
+**3.3 Add/remove recipes (transactional membership)** `[code]`
+- Changes: add/remove recipe ↔ collection updating `collections.recipeIds`
+  and `recipes.collectionIds` in one transaction (§6); recipe-list filter
+  by collection; add-to-collection action on recipe page.
+- Depends on: 3.2.
+- Verify: tests for transaction consistency (both sides always agree,
+  including failure injection); manual: add/remove, filter, reorder if
+  supported; recipe deletion cleans memberships (test).
+- Breaks/rollback: denormalization drift → consistency check script
+  (read-only report) + repair path; rollback = revert, memberships remain
+  in `collections.recipeIds` as source of truth.
+- Done when: membership stays consistent under tests + a week of family
+  use, drift report clean.
+
+**3.4 Cross-household sharing** `[both]`
+- Changes: `sharedWith` grants (§3.2/§6), "Shared with me" UI section,
+  read-only unless editor grant; sharing UI by email/user lookup.
+  Blocked by: §9.9 (named-only vs anyone-with-link; doc assumes named).
+- Depends on: 3.3.
+- Verify: share a collection to a second account; recipient reads only
+  that collection's recipes, cannot reach the rest of the household rack
+  (explicit negative tests); unshare revokes immediately.
+- Breaks/rollback: over-broad grant is the risk → grant checked in
+  service layer per recipe read, negative tests are the gate; rollback =
+  revert + clear `sharedWith` if needed.
+- Done when: negative-access tests pass and a real share/unshare cycle
+  works between two accounts.
+
+**3.5 MCP collection tools + UI cards** `[code]`
+- Changes: `list_collections`, `get_collection`, `create_collection`,
+  `add_recipe_to_collection`, `remove_recipe_from_collection` (§6),
+  write-scoped per Phase 2, UI cards reusing recipe-card patterns (both
+  UI copies byte-identical, per existing practice).
+- Depends on: 3.3 (3.4 if shared collections must appear via MCP —
+  decide in PR; default: own-household only first).
+- Verify: mocked tool tests; read token sees no write tools; live
+  read-only `list_collections` with Amir's PAT.
+- Breaks/rollback: additive tools; revert PR removes them.
+- Done when: collections usable from an MCP client with correct scoping.
+
+**3.6 Seed + polish** `[both]`
+- Changes: seed "Shabbat dinners" from existing Shabbat tag (script,
+  dry-run first, Amir-approved run); empty-state copy, cover-image
+  fallbacks.
+- Depends on: 3.3.
+- Verify: dry-run lists exactly the Shabbat-tagged recipes; after run,
+  collection contents match tag list; re-run is a no-op.
+- Breaks/rollback: seed is additive and deletable as a collection.
+- Done when: seeded collection verified. **Phase 3 complete.**
+
+### Phase 4 — Hosted AI + BYOK, in 10 sub-steps
+
+**4.1 Provider layer + Gemini adapter (no user keys yet)** `[code]`
+- Changes: `AiProvider` interface + Gemini implementation via Genkit
+  (§5.2), structured-output Zod validation + one repair retry; prompts
+  shared/ported from `src/ai/flows/`; kosher validation unchanged.
+  Exercised only by tests with mocked provider responses.
+- Depends on: Phase 2 (identity for attribution); can overlap Phase 3.
+- Verify: mocked tests for valid/invalid/repaired outputs; kosher-eval
+  cases pass against recorded fixtures; no endpoint exposes it yet.
+- Breaks/rollback: none user-facing; revert PR.
+- Done when: adapter passes eval fixtures and error taxonomy
+  (bad key / quota / invalid output) is defined.
+
+**4.2 KMS + encrypted key storage** `[both]` ⚠️ secrets/IAM
+- Changes: Cloud KMS key ring/key; functions runtime SA gets decrypt-only
+  IAM; profile key fields (`provider`, `model?`, `keyCiphertext`,
+  `keyLast4`, §5.1); settings endpoints to set/replace/delete key,
+  requiring fresh auth; plaintext never stored/logged/returned.
+- Depends on: 4.1. Amir approves KMS + IAM grants (scoped, decrypt-only)
+  and any console steps.
+- Verify: security-focused tests (ciphertext at rest, `keyLast4` only in
+  responses, logs contain no plaintext — grep test); Amir stores a test
+  key, deletes it, confirms gone.
+- Breaks/rollback: IAM over-grant is the risk → decrypt-only on the one
+  key, reviewed before merge; rollback = disable endpoints + delete
+  stored ciphertexts; KMS key itself can be scheduled for destruction
+  only after ciphertexts are gone.
+- Done when: key round-trip (store → decrypt in memory → delete) verified
+  and log-scrubbing tests pass. **Hard gate: no AI tool ships before this.**
+
+**4.3 AI settings UI** `[both]`
+- Changes: settings page section: choose provider/model, paste key
+  (write-only field), see `keyLast4`, replace/delete; "test key" button
+  making one minimal provider call with the user's key.
+- Depends on: 4.2.
+- Verify: Amir saves his Gemini key, test call succeeds, UI never
+  re-displays the key; wrong key yields a clear provider error.
+- Breaks/rollback: UI over 4.2 endpoints; revert PR, stored keys remain
+  encrypted and deletable via API.
+- Done when: Amir's key is stored and test-verified from the UI.
+
+**4.4 Pilot hosted AI tool: `classify_kosher`** `[code]`
+- Changes: first AI tool on hosted MCP, using caller's stored key;
+  read-scope + key required; tool absent from `tools/list` without a key
+  (§5.3). Chosen as pilot: stateless, no writes, easy to verify.
+- Depends on: 4.3, Phase 2 scopes.
+- Verify: with key → correct classification on known recipes; without
+  key → tool hidden; bad key → clean error naming the provider problem;
+  usage attributed to Amir in logs (no prompt contents logged).
+- Breaks/rollback: provider variance → schema validation + kosher rules
+  check (§5.2); rollback = revert PR, tool disappears.
+- Done when: pilot runs correctly for Amir in a real MCP client and
+  quota usage appears on *his* provider account, not a project key.
+
+**4.5 Remaining AI tools** `[code]`
+- Changes: port `suggest_recipes`, `generate_shopping_list`,
+  `import_recipe_from_url` to hosted MCP (import stays unsaved-preview +
+  Save button from PR #9; saving remains a normal write-scoped
+  `create_recipe`).
+- Depends on: 4.4 gate.
+- Verify: per-tool mocked tests + live read-only checks; import preview
+  → save flow end-to-end with a test recipe Amir approves creating (or
+  mocked save); kosher constraints hold in suggestions (evals).
+- Breaks/rollback: each tool independently revertible; none writes except
+  through existing write tools.
+- Done when: all 4 AI tools work hosted with BYOK; local server parity
+  noted in README.
+
+**4.6 Header override** `[code]`
+- Changes: `X-Ai-Api-Key` / `X-Ai-Provider` per-request override (§5.1);
+  header keys never persisted or logged; override also enables AI tools
+  in `tools/list` for keyless profiles.
+- Depends on: 4.5.
+- Verify: header-only user (no stored key) can call AI tools; logs/DB
+  contain no header key (grep test); stored key resumes when header absent.
+- Breaks/rollback: accidental key logging is the risk → log-scrubbing
+  tests are the gate; revert PR removes the path.
+- Done when: override verified + log-scrub tests pass.
+
+**4.7 Rate limits + usage log** `[code]`
+- Changes: per-user rate limits + daily cap (§5.3; §9.6 decides numbers),
+  usage log `{uid, provider, model, tool, tokens?, ts}` with a simple
+  admin/self view.
+- Depends on: 4.5 (real traffic shape known). Blocked by: §9.6 limits.
+- Verify: limit triggers in tests; usage rows appear per call without
+  prompt contents; legitimate family use stays under limits.
+- Breaks/rollback: over-tight limits annoy family → start generous,
+  tighten from data; limits are config, rollback = raise/disable.
+- Done when: limits + attribution live and observed for a usage cycle.
+
+**4.8 Web AI flows onto user keys** `[both]` ⚠️ quota behavior change
+- Changes: web AI server actions (§1: currently project key) switch to
+  signed-in user's stored key via the provider layer; no-key users see
+  "Add your AI key in Settings" (§5.3) instead of working AI.
+- Depends on: 4.3 + 4.7. Amir decides cutover timing and whether a
+  household-shared key (§9.5) softens this for family.
+- Verify: Amir's web AI usage bills his key; family member without key
+  sees the settings prompt, not errors; project-key usage drops to ~zero
+  in provider console.
+- Breaks/rollback: family AI breaks if they have no key → onboard keys
+  first (like 1.5), or household-shared key if §9.5 says yes; rollback =
+  flag back to project key temporarily.
+- Done when: web AI runs entirely on user keys for a usage cycle.
+  **Owner-quota exposure closed.**
+
+**4.9 OpenAI adapter** `[code]`
+- Changes: OpenAI implementation behind `AiProvider` (Genkit plugin or
+  thin REST adapter, §5.2), default model, settings UI provider option.
+- Depends on: 4.5 (interface proven), 4.3 (UI pattern).
+- Verify: same eval fixtures + kosher evals pass on OpenAI; a user with
+  only an OpenAI key completes suggest/classify/import flows.
+- Breaks/rollback: provider-specific output quirks → validation/repair
+  path; adapter independently revertible, Gemini unaffected.
+- Done when: OpenAI BYOK works end-to-end for a real user.
+
+**4.10 Anthropic adapter** `[code]`
+- Changes: as 4.9, for Anthropic.
+- Depends on: 4.9 (second adapter proves the abstraction; third is copy).
+- Verify: as 4.9, with an Anthropic key.
+- Breaks/rollback: as 4.9.
+- Done when: all three providers work via BYOK.
+  **Phase 4 complete: full toolset hosted, no Gemini lock-in, owner's
+  quota untouched by others.**
+
+### Cross-phase safety summary
+
+- **Lockout risk** is concentrated in 1.8 and 2.7; both are gated on
+  measured readiness (family onboarded; zero unauthenticated calls) and
+  both roll back by flag/revert without data changes.
+- **Data-loss risk** is concentrated in 1.6 (additive, verified counts)
+  and 1.9(d) (the single irreversible deletion, last, after quiet period
+  + export).
+- **Secret-handling risk** is concentrated in 4.2/4.6; both are gated on
+  log-scrubbing tests, and no AI tool ships before 4.2's gate passes.
+- **Open questions (§9) blocking specific sub-steps**: 9.1/9.2/9.3/9.8 →
+  1.1/1.5; 9.7 → 2.3; 9.9 → 3.4; 9.6 → 4.7; 9.5 → 4.8. Others (9.4, 9.10)
+  do not block this plan.
