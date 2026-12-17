@@ -23,7 +23,11 @@ import { getFirebaseAuth, isFirebaseAuthConfigured } from '@/lib/firebase-client
 import { setIdTokenProvider } from '@/lib/api-fetch';
 import { RECIPE_API_BASE_URL } from '@/lib/recipes-api';
 import { isIdentityTransition, shouldBootstrap } from '@/lib/auth-utils';
-import { PENDING_INVITE_KEY } from '@/lib/invite-utils';
+import {
+  joinOutcomeNavigation,
+  JOIN_REDIRECT_DELAY_MS,
+  PENDING_INVITE_KEY,
+} from '@/lib/invite-utils';
 import { redeemInvite } from '@/lib/household-api';
 import { toast } from '@/hooks/use-toast';
 
@@ -111,6 +115,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     ? `You're already in ${result.household.name}`
                     : `Welcome to ${result.household.name}`,
                 });
+                // If the join completed here while the user is still on
+                // /join (e.g. redirect sign-in returned without the code
+                // in the URL), land them back in Recipe Rack. Slightly
+                // longer than the /join page's own redirect so its
+                // confirmation wins when both paths run.
+                const target = joinOutcomeNavigation(
+                  result.alreadyMember ? 'already-member' : 'joined'
+                );
+                if (target && window.location.pathname === '/join') {
+                  setTimeout(() => {
+                    if (window.location.pathname === '/join') {
+                      window.location.assign(target);
+                    }
+                  }, JOIN_REDIRECT_DELAY_MS + 500);
+                }
               })
               .catch(() => {
                 // Invalid/expired code: drop it so it does not retry
