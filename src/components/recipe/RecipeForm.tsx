@@ -1,6 +1,7 @@
 
 'use client';
 
+import { apiFetch } from '@/lib/api-fetch';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
@@ -414,7 +415,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
     setIsUploadingImage(true);
     try {
       const { base64, contentType } = await resizeImageToBase64(file);
-      const response = await fetch(`${RECIPE_API_BASE_URL}/api/recipes/uploadImage`, {
+      const response = await apiFetch(`${RECIPE_API_BASE_URL}/api/recipes/uploadImage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64, contentType }),

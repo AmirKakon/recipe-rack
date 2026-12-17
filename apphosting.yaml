@@ -26,3 +26,20 @@ env:
     secret: QRGANIZE_UUID
     availability:
       - RUNTIME
+  # Firebase web config for optional Google sign-in (Phase 1 step 1.4).
+  # Public client config (not secrets), from Firebase console > Project
+  # settings > Your apps > Web app. Authorized domains confirmed in
+  # Authentication > Settings: localhost, recipe-rack-ighp8.firebaseapp.com,
+  # recipe-rack-ighp8.web.app, studio--recipe-rack-ighp8.us-central1.hosted.app
+  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+    value: AIzaSyAshcWi89cnAxVpFALPcKZQy7Tfontz36k
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+    value: 1:896278309134:web:23b354664cd87fc3684f5f
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    value: recipe-rack-ighp8.firebaseapp.com
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    value: recipe-rack-ighp8
+    availability: [BUILD, RUNTIME]

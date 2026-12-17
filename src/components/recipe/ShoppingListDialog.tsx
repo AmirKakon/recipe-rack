@@ -18,7 +18,8 @@ import { Loader2, ListPlus, Copy, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { generateShoppingList, type GenerateShoppingListOutput } from '@/ai/flows/generate-shopping-list-flow.ts';
 
-const STORAGE_KEY = 'recipe-rack-shopping-list';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { shoppingListKey, LEGACY_SHOPPING_LIST_KEY } from '@/lib/auth-utils';
 
 interface StoredList {
   result: GenerateShoppingListOutput;
@@ -37,6 +38,8 @@ const itemKey = (aisle: string, name: string) => `${aisle}::${name}`;
 
 export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelectedIds }: ShoppingListDialogProps) {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const storageKey = shoppingListKey(user?.uid ?? null);
   const [phase, setPhase] = useState<'select' | 'list'>('select');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState('');
@@ -56,7 +59,7 @@ export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelecte
       return;
     }
     try {
-      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(STORAGE_KEY) : null;
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(storageKey) ?? (user ? null : window.localStorage.getItem(LEGACY_SHOPPING_LIST_KEY)) : null;
       if (raw) {
         const stored = JSON.parse(raw) as StoredList;
         if (stored?.result?.groups?.length) {
@@ -74,7 +77,7 @@ export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelecte
 
   const persist = (res: GenerateShoppingListOutput, chk: Record<string, boolean>) => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ result: res, checked: chk }));
+      window.localStorage.setItem(storageKey, JSON.stringify({ result: res, checked: chk }));
     } catch {
       /* ignore quota errors */
     }
@@ -134,7 +137,7 @@ export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelecte
     setResult(null);
     setChecked({});
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(storageKey);
     } catch {
       /* ignore */
     }
