@@ -76,7 +76,7 @@ const loadRecipeCardHtml = () => {
   return recipeCardHtml;
 };
 
-function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOURCE_MIME_TYPE }) {
+function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOURCE_MIME_TYPE }, scope = null) {
   const server = new McpServer({ name: "recipe-rack", version: "1.0.0" });
   const ingredient = z.object({ name: z.string(), quantity: z.string().default("") });
   const nutrition = z.object({
@@ -153,7 +153,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
   );
 
   const withRecipeTitles = async (entries) => {
-    const { recipes } = await RecipeService.getAllRecipes();
+    const { recipes } = await RecipeService.getAllRecipes(scope);
     const titleById = new Map(recipes.map((r) => [r.id, r.title]));
     return entries.map((e) => ({ ...e, recipeTitle: titleById.get(e.recipeId) || "(unknown)" }));
   };
@@ -163,7 +163,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
   // fail the tool: fall back to just the entries we know about.
   const mealPlanBoard = async ({ from, notice, fallbackEntries = [], strict = false } = {}) => {
     try {
-      const plan = await MealPlanService.getMealPlan({ from });
+      const plan = await MealPlanService.getMealPlan({ from }, scope);
       const entries = await withRecipeTitles(plan.entries);
       // A mutation can target a day before this week; widen the board so it shows.
       const missing = fallbackEntries.filter((e) => e.date && !entries.some((entry) => entry.id === e.id));
@@ -179,7 +179,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
   // fails, fall back to what we already know rather than failing the write.
   const recipeCard = async (id, notice, fallback) => {
     try {
-      return { kind: "recipe", notice, recipe: normalizeRecipe(await RecipeService.getRecipe(id)) };
+      return { kind: "recipe", notice, recipe: normalizeRecipe(await RecipeService.getRecipe(id, scope)) };
     } catch {
       return { kind: "recipe", notice, recipe: normalizeRecipe(fallback) };
     }
@@ -189,7 +189,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
     "list_recipes",
     { description: "List all recipes (id, title, kosher category, cuisines, favorite). Shows a tappable recipe grid in hosts that support MCP Apps." },
     async () => {
-      const { recipes } = await RecipeService.getAllRecipes();
+      const { recipes } = await RecipeService.getAllRecipes(scope);
       const data = { count: recipes.length, recipes: recipes.map(summarize) };
       return uiResult(data, { kind: "recipe-list", ...data });
     }
@@ -206,7 +206,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
       },
     },
     async ({ query, kosherCategory, favoritesOnly }) => {
-      const { recipes } = await RecipeService.getAllRecipes();
+      const { recipes } = await RecipeService.getAllRecipes(scope);
       const q = (query || "").toLowerCase();
       const filtered = recipes.filter((r) => {
         const cuisines = Array.isArray(r.cuisines) ? r.cuisines : [];
@@ -227,7 +227,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
       inputSchema: { id: z.string() },
     },
     async ({ id }) => {
-      const recipe = await RecipeService.getRecipe(id);
+      const recipe = await RecipeService.getRecipe(id, scope);
       return { ...textResult(recipe), structuredContent: normalizeRecipe(recipe) };
     }
   );
@@ -245,7 +245,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
     },
     async (args) => {
       const data = { isFavorite: false, ...args, cuisines: normalizeTags(args.cuisines || []), createdAt: Date.now() };
-      const { recipeId } = await RecipeService.createRecipe(data);
+      const { recipeId } = await RecipeService.createRecipe(data, scope);
       const card = await recipeCard(recipeId, "Recipe created.", { ...data, id: recipeId });
       return uiResult({ created: true, id: recipeId }, card);
     }
@@ -269,7 +269,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
     async ({ id, cuisines, ...fields }) => {
       const changes = { ...fields, ...(cuisines ? { cuisines: normalizeTags(cuisines) } : {}) };
       if (Object.keys(changes).length === 0) throw new Error("No fields to update were provided.");
-      await RecipeService.updateRecipe({ id, ...changes });
+      await RecipeService.updateRecipe({ id, ...changes }, scope);
       const card = await recipeCard(id, "Recipe updated.", { id, ...changes });
       return uiResult({ updated: true, id, changedFields: Object.keys(changes) }, card);
     }
@@ -286,9 +286,9 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
       // just its id; a failed lookup must not block the delete.
       let title = "";
       try {
-        title = (await RecipeService.getRecipe(id))?.title || "";
+        title = (await RecipeService.getRecipe(id, scope))?.title || "";
       } catch {}
-      await RecipeService.deleteRecipe(id);
+      await RecipeService.deleteRecipe(id, scope);
       const message = title ? `“${title}” was deleted.` : `Recipe ${id} was deleted.`;
       return uiResult({ deleted: true, id }, { kind: "notice", title: "Recipe deleted", message });
     }
@@ -313,7 +313,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
     "add_meal_plan_entry",
     { description: "Plan a recipe for a day and meal. Shows the updated meal-plan board in hosts that support MCP Apps.", inputSchema: mealSlot },
     async (args) => {
-      const entry = await MealPlanService.addMealPlanEntry(args);
+      const entry = await MealPlanService.addMealPlanEntry(args, scope);
       const board = await mealPlanBoard({ notice: "Meal planned.", fallbackEntries: [entry] });
       return uiResult({ created: true, entry }, board);
     }
@@ -331,7 +331,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
       },
     },
     async ({ id, ...changes }) => {
-      const entry = await MealPlanService.updateMealPlanEntry(id, changes);
+      const entry = await MealPlanService.updateMealPlanEntry(id, changes, scope);
       const board = await mealPlanBoard({ notice: "Meal plan updated.", fallbackEntries: [entry] });
       return uiResult({ updated: true, entry }, board);
     }
@@ -341,7 +341,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
     "delete_meal_plan_entry",
     { description: "Remove a planned meal from the meal plan. Shows the updated meal-plan board in hosts that support MCP Apps.", inputSchema: { id: planEntryId } },
     async ({ id }) => {
-      await MealPlanService.deleteMealPlanEntry(id);
+      await MealPlanService.deleteMealPlanEntry(id, scope);
       const board = await mealPlanBoard({ notice: "Planned meal removed." });
       return uiResult({ deleted: true, id }, board);
     }
@@ -359,7 +359,7 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
       },
     },
     async ({ entries, from }) => {
-      await MealPlanService.setMealPlan(entries, from);
+      await MealPlanService.setMealPlan(entries, from, scope);
       const board = await mealPlanBoard({ from, notice: "Meal plan saved.", fallbackEntries: entries });
       return uiResult({ saved: true, count: entries.length }, board);
     }
@@ -374,7 +374,7 @@ app.post("/mcp", async (req, res) => {
   try {
     const sdk = await loadSdk();
     const { StreamableHTTPServerTransport } = sdk;
-    const server = buildServer(sdk);
+    const server = buildServer(sdk, req.scope || null);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
       try {

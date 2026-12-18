@@ -598,10 +598,13 @@ Rules for every sub-step below:
   (dry-run default, explicit `--apply`, target household by ID only,
   owner-checked, conflict-abort, batched, post-write count verification)
   plus `householdId + createdAt` composite index and copyable
-  household/user IDs on the `/household` page. Gate: Amir merges, runs
-  dry-run, reviews counts, then runs `--apply` deliberately. Amir
-  confirmed 2026-12-18 the current family members are onboard (more can
-  join later via invites), satisfying the 1.5 gate for 1.8.
+  household/user IDs on the `/household` page. Amir confirmed 2026-12-18
+  the current family members are onboard (more can join later via
+  invites), satisfying the 1.5 gate for 1.8.
+  ✅ Applied + verified 2026-12-18 via Cloud Shell (PR #23 merged):
+  dry-run 92 total / 92 toTag / 0 conflicts, meal plan copy (22 entries);
+  Amir approved apply; verification 92/92 tagged, 0 untagged/conflicting,
+  meal plan matches legacy; re-run dry-run toTag=0, skip-identical.
 
 **1.7 Household scoping with dual-read** `[code]`
 - Changes: Recipes/MealPlan services take `householdId`, check membership,
@@ -620,6 +623,18 @@ Rules for every sub-step below:
   remain, harmless).
 - Done when: family usage is normal signed-in, and fallback-hit logs are
   zero.
+- Status (2026-12-18): code ready in the 1.7 PR — scope resolver +
+  middleware (`X-Household-Id`, non-member 404), scoped Recipes/MealPlan
+  services with dual-read fallback + `dual_read_fallback` logging, MCP
+  parity when a Bearer token is present, web household switcher
+  (multi-household only; single-household shows name) with persisted
+  choice and uid+household cache keys. Dual-read list is a filtered full
+  scan (Firestore cannot query a missing field; index-missing-safe) —
+  the `householdId + createdAt` index takes over when dual-read is
+  removed in 1.9. Gate: Amir merges; deploy composite index via Cloud
+  Shell (`firebase deploy --only firestore:indexes`); verify signed-in
+  family sees identical rack/plan, anonymous still works, fallback logs
+  trend to zero. No enforcement yet (1.8).
 
 **1.8 Enforce auth** `[both]` ⚠️ behavior-changing
 - Changes: `AUTH_REQUIRED=true`: API + web require sign-in; anonymous
@@ -1046,14 +1061,12 @@ all recipes visible to everyone. That changes only at 1.7/1.8.
 
 ### Next steps, in order
 
-1. **1.6 Backfill migration** — dry-run first, additive only, count
-   verification (92 recipes at last check; recount at runtime). Target is
-   Amir's family household **ID resolved at runtime, never by name**.
-   Stamp `householdId` + `createdBy` on recipes; copy
-   `mealPlans/default` → `mealPlans/{householdId}` (copy, never delete —
-   deletion is 1.9(d), last). Idempotent re-runs. Amir approves the prod
-   run explicitly.
-2. **1.7 Household scoping with dual-read** (+ household switcher UI).
+1. ✅ **1.6 Backfill migration** — applied + verified 2026-12-18 via
+   Cloud Shell: 92/92 recipes tagged to the family household, meal plan
+   copied (22 entries, legacy untouched), verification re-run toTag=0.
+2. **1.7 Household scoping with dual-read** (+ household switcher UI) —
+   code ready 2026-12-18, awaiting Amir's merge + index deploy +
+   signed-in/anonymous verification (see §11 step 1.7 status).
 3. **1.8 Enforcement** — hard-gated on the 1.5 onboarding gate above plus
    1.7 gate; rollback is a flag flip.
 4. **1.9 Hardening** — deny-all rules, CORS, remove dual-read, delete

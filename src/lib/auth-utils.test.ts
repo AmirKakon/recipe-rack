@@ -6,6 +6,8 @@ import {
   isIdentityTransition,
   shouldBootstrap,
   resolveAuthDomain,
+  resolveActiveHouseholdId,
+  activeHouseholdStorageKey,
   shouldFallbackToRedirect,
   DEFAULT_FIREBASE_AUTH_DOMAIN,
 } from './auth-utils.ts';
@@ -101,4 +103,19 @@ test('join success navigates home, error stays for retry', () => {
   assert.equal(joinOutcomeNavigation('joined'), '/');
   assert.equal(joinOutcomeNavigation('already-member'), '/');
   assert.equal(joinOutcomeNavigation('error'), null);
+});
+
+
+test('persisted caches are keyed per user + household (step 1.7)', () => {
+  assert.equal(persistedRecipesKey('uid-a', 'hh-1'), 'recipe-rack:recipes:v2:uid-a:hh-1');
+  assert.notEqual(persistedRecipesKey('uid-a', 'hh-1'), persistedRecipesKey('uid-a', 'hh-2'));
+  assert.equal(shoppingListKey('uid-a', 'hh-1'), 'recipe-rack-shopping-list:uid-a:hh-1');
+  assert.equal(activeHouseholdStorageKey('uid-a'), 'recipe-rack:active-household:uid-a');
+});
+
+test('active household: stored choice wins, then default, then first', () => {
+  assert.equal(resolveActiveHouseholdId(['hh-1', 'hh-2'], 'hh-1', 'hh-2'), 'hh-2');
+  assert.equal(resolveActiveHouseholdId(['hh-1', 'hh-2'], 'hh-2', 'hh-gone'), 'hh-2');
+  assert.equal(resolveActiveHouseholdId(['hh-1'], null, null), 'hh-1');
+  assert.equal(resolveActiveHouseholdId([], 'hh-1', 'hh-1'), null);
 });

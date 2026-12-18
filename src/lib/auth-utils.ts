@@ -2,16 +2,43 @@
 // so they can be unit-tested with plain `node --test`.
 
 /** localStorage key for the persisted recipe list, scoped per user. */
-export function persistedRecipesKey(uid: string | null | undefined): string {
-  return `recipe-rack:recipes:v2:${uid ?? 'anon'}`;
+export function persistedRecipesKey(
+  uid: string | null | undefined,
+  householdId?: string | null
+): string {
+  // Step 1.7: cache is scoped to user + active household so switching
+  // households never shows another household's cached list.
+  return `recipe-rack:recipes:v2:${uid ?? 'anon'}${householdId ? `:${householdId}` : ''}`;
+}
+
+/** localStorage key remembering the active household per user. */
+export function activeHouseholdStorageKey(uid: string): string {
+  return `recipe-rack:active-household:${uid}`;
+}
+
+/**
+ * Which household is active: the stored choice if still a member, else the
+ * account default, else the first membership, else null.
+ */
+export function resolveActiveHouseholdId(
+  householdIds: readonly string[],
+  defaultHouseholdId: string | null | undefined,
+  storedHouseholdId: string | null | undefined
+): string | null {
+  if (storedHouseholdId && householdIds.includes(storedHouseholdId)) return storedHouseholdId;
+  if (defaultHouseholdId && householdIds.includes(defaultHouseholdId)) return defaultHouseholdId;
+  return householdIds[0] ?? null;
 }
 
 /** Legacy (pre-auth) persisted-recipes key; only ever read for signed-out use. */
 export const LEGACY_PERSISTED_RECIPES_KEY = 'recipe-rack:recipes:v1';
 
 /** Shopping-list localStorage key, scoped per user. */
-export function shoppingListKey(uid: string | null | undefined): string {
-  return `recipe-rack-shopping-list:${uid ?? 'anon'}`;
+export function shoppingListKey(
+  uid: string | null | undefined,
+  householdId?: string | null
+): string {
+  return `recipe-rack-shopping-list:${uid ?? 'anon'}${householdId ? `:${householdId}` : ''}`;
 }
 
 export const LEGACY_SHOPPING_LIST_KEY = 'recipe-rack-shopping-list';
