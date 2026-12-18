@@ -594,6 +594,14 @@ Rules for every sub-step below:
   corrected mapping; old code ignores new fields, so app behavior is
   unchanged throughout; `mealPlans/default` still authoritative.
 - Done when: verification counts match and a re-run changes nothing.
+- Status (2026-12-18): code ready — `functions/scripts/backfill-household.js`
+  (dry-run default, explicit `--apply`, target household by ID only,
+  owner-checked, conflict-abort, batched, post-write count verification)
+  plus `householdId + createdAt` composite index and copyable
+  household/user IDs on the `/household` page. Gate: Amir merges, runs
+  dry-run, reviews counts, then runs `--apply` deliberately. Amir
+  confirmed 2026-12-18 the current family members are onboard (more can
+  join later via invites), satisfying the 1.5 gate for 1.8.
 
 **1.7 Household scoping with dual-read** `[code]`
 - Changes: Recipes/MealPlan services take `householdId`, check membership,

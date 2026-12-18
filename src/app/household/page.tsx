@@ -144,6 +144,41 @@ export default function HouseholdPage() {
                     {household.role}
                   </span>
                 </CardTitle>
+                {/* IDs are the reference (name is display-only); shown so
+                    the owner can pass them to admin tooling like the
+                    step 1.6 backfill script. */}
+                <div className="space-y-1 text-xs text-muted-foreground">
+                  <p className="flex flex-wrap items-center gap-1">
+                    Household ID: <code className="break-all">{household.id}</code>
+                    <button
+                      type="button"
+                      aria-label="Copy household ID"
+                      className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(household.id);
+                        toast({ title: 'Household ID copied' });
+                      }}
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                  </p>
+                  {user ? (
+                    <p className="flex flex-wrap items-center gap-1">
+                      Your user ID: <code className="break-all">{user.uid}</code>
+                      <button
+                        type="button"
+                        aria-label="Copy your user ID"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
+                        onClick={async () => {
+                          await navigator.clipboard.writeText(user.uid);
+                          toast({ title: 'User ID copied' });
+                        }}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                    </p>
+                  ) : null}
+                </div>
               </CardHeader>
               <CardContent className="space-y-5">
                 {isOwner ? (
