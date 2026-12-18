@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePersistedRecipes } from '@/hooks/use-persisted-recipes';
 import { AuthProvider, useAuth } from '@/components/providers/AuthProvider';
+import { SignInGate } from '@/components/layout/SignInGate';
 
 const HasInAppHistoryContext = createContext(false);
 
@@ -46,7 +47,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <PersistedRecipesScope queryClient={queryClient} />
-        <HasInAppHistoryContext.Provider value={hasInAppHistory}>{children}</HasInAppHistoryContext.Provider>
+        <HasInAppHistoryContext.Provider value={hasInAppHistory}>
+          <SignInGate>{children}</SignInGate>
+        </HasInAppHistoryContext.Provider>
       </AuthProvider>
     </QueryClientProvider>
   );
@@ -55,10 +58,14 @@ export function AppProviders({ children }: { children: ReactNode }) {
 // Persisted recipe cache is scoped to the signed-in user (or anon), so a
 // shared device never shows one account's cached list under another.
 function PersistedRecipesScope({ queryClient }: { queryClient: QueryClient }) {
-  const { user, activeHouseholdId } = useAuth();
+  const { user, activeHouseholdId, authRequired } = useAuth();
+  // Step 1.8: never restore/write the anonymous persisted cache unless we
+  // know enforcement is off — under enforcement a signed-out visitor must
+  // not see a previously cached rack.
+  const blockAnonCache = !user && authRequired !== false;
   usePersistedRecipes(
     queryClient,
-    user === undefined ? undefined : (user?.uid ?? null),
+    user === undefined || blockAnonCache ? undefined : (user?.uid ?? null),
     user ? activeHouseholdId : null
   );
   return null;

@@ -107,3 +107,33 @@ export function shouldFallbackToRedirect(errorCode: string | undefined | null): 
 export function shouldBootstrap(uid: string | null, bootstrappedUids: ReadonlySet<string>): boolean {
   return !!uid && !bootstrappedUids.has(uid);
 }
+
+/**
+ * Step 1.8 sign-in gate. The web app learns the enforcement state from
+ * GET /api/auth/status (mirrors the functions AUTH_REQUIRED flag), so it
+ * never prompts while the API is still open, and flipping the flag flips
+ * API + web together with no web redeploy.
+ *
+ * - `signedIn`: true / false, or null while auth state is unknown.
+ * - `authRequired`: true / false from the status endpoint, or null while
+ *   that fetch is still in flight. Signed-out + unknown = "loading", so
+ *   a cached rack never flashes before we know enforcement is on.
+ * - /join (invite shell) and /household (has its own sign-in prompt)
+ *   stay open in both flag states.
+ * The gate renders in place at the current URL, so deep links
+ * (/recipe/:id, /planner, /?q=...) prompt for sign-in and then show
+ * exactly what was linked once signed in.
+ */
+export type AuthGate = 'loading' | 'sign-in' | 'open';
+
+export function resolveAuthGate(
+  pathname: string | null | undefined,
+  signedIn: boolean | null,
+  authRequired: boolean | null
+): AuthGate {
+  if (pathname === '/join' || pathname === '/household') return 'open';
+  if (signedIn === true) return 'open';
+  if (signedIn === null) return 'loading';
+  if (authRequired === null) return 'loading';
+  return authRequired ? 'sign-in' : 'open';
+}

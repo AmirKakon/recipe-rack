@@ -119,3 +119,27 @@ test('active household: stored choice wins, then default, then first', () => {
   assert.equal(resolveActiveHouseholdId(['hh-1'], null, null), 'hh-1');
   assert.equal(resolveActiveHouseholdId([], 'hh-1', 'hh-1'), null);
 });
+
+import { resolveAuthGate } from './auth-utils.ts';
+
+test('sign-in gate: flag off is transparent, flag on prompts signed-out (1.8)', () => {
+  // Flag off: signed-out use exactly as in 1.7.
+  assert.equal(resolveAuthGate('/', false, false), 'open');
+  assert.equal(resolveAuthGate('/recipe/abc', false, false), 'open');
+  assert.equal(resolveAuthGate('/planner', false, false), 'open');
+  // Flag on: signed-out gets the prompt, including deep links.
+  assert.equal(resolveAuthGate('/', false, true), 'sign-in');
+  assert.equal(resolveAuthGate('/recipe/abc', false, true), 'sign-in');
+  assert.equal(resolveAuthGate('/planner', false, true), 'sign-in');
+  // Signed in: always open.
+  assert.equal(resolveAuthGate('/', true, true), 'open');
+  assert.equal(resolveAuthGate('/', true, null), 'open');
+  // Unknown auth or unknown flag signed-out: loading, never a cached flash.
+  assert.equal(resolveAuthGate('/', null, true), 'loading');
+  assert.equal(resolveAuthGate('/', null, false), 'loading');
+  assert.equal(resolveAuthGate('/', false, null), 'loading');
+  // Invite shell + household page (own prompt) stay open in both states.
+  assert.equal(resolveAuthGate('/join', false, true), 'open');
+  assert.equal(resolveAuthGate('/join', false, null), 'open');
+  assert.equal(resolveAuthGate('/household', false, true), 'open');
+});

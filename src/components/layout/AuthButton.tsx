@@ -16,12 +16,12 @@ import {
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useToast } from '@/hooks/use-toast';
 
-// Optional Google sign-in, compact enough for the header bar on mobile.
-// Hidden entirely when Firebase web config is not set, so the signed-out
-// app looks exactly as before. Signed in: avatar circle in the header;
+// Google sign-in, compact enough for the header bar on mobile (optional
+// while AUTH_REQUIRED is off; the SignInGate prompts when it is on).
+// Hidden entirely when Firebase web config is not set. Signed in: avatar circle in the header;
 // name + Sign out live in its dropdown menu.
 export function AuthButton() {
-  const { user, configured, signIn, signOut, households, activeHouseholdId, setActiveHousehold } = useAuth();
+  const { user, configured, signIn, signOut, households, activeHouseholdId, setActiveHousehold, authRequired } = useAuth();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -54,7 +54,9 @@ export function AuthButton() {
           } catch {
             toast({
               title: 'Sign-in failed',
-              description: 'You can keep using Recipe Rack without signing in.',
+              description: authRequired
+              ? 'Please try signing in again.'
+              : 'You can keep using Recipe Rack without signing in.',
               variant: 'destructive',
             });
           } finally {

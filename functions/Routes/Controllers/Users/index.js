@@ -1,6 +1,7 @@
 const { app, logger } = require("../../../setup");
 const UserService = require("../../Services/Users");
 const { ValidationError } = require("../../Services/errors");
+const { isAuthRequired } = require("../../Middleware/authFlag");
 
 // Serialize Firestore Timestamps (and Dates) to ISO strings for JSON.
 const serialize = (value) => {
@@ -13,10 +14,21 @@ const serialize = (value) => {
   return value;
 };
 
+// Phase 1 step 1.8: public enforcement status. The web app asks this on
+// load to decide whether signed-out visitors see the rack (flag off,
+// exactly as in 1.7) or a sign-in prompt (flag on) — so the web UI can
+// never prompt while the API is still open, and flipping AUTH_REQUIRED
+// in functions/.env flips API + web together with no web redeploy.
+// Reveals nothing but the flag itself.
+app.get("/api/auth/status", (req, res) => {
+  return res
+    .status(200)
+    .send({ status: "Success", data: { authRequired: isAuthRequired() } });
+});
+
 // Phase 1 step 1.2: idempotent bootstrap. Creates users/{uid} + a solo
 // household on first authenticated call; returns existing docs after that.
-// This is the only route that requires a token so far — existing API/MCP
-// behavior is unchanged until steps 1.3 (log-only) and 1.8 (enforce).
+// Requires a token in both flag states (it creates the caller's docs).
 app.post("/api/me/bootstrap", async (req, res) => {
   try {
     const identity = await UserService.verifyBearerToken(req.headers.authorization);

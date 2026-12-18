@@ -39,6 +39,9 @@ next-env.d.ts
 
 .genkit/*
 .env*
+# ...except the functions flag file: it holds no secrets, only the
+# AUTH_REQUIRED enforcement flag (step 1.8), and must deploy from git.
+!functions/.env
 
 # firebase
 firebase-debug.log

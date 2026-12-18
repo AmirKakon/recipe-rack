@@ -631,25 +631,52 @@ Rules for every sub-step below:
   choice and uid+household cache keys. Dual-read list is a filtered full
   scan (Firestore cannot query a missing field; index-missing-safe) —
   the `householdId + createdAt` index takes over when dual-read is
-  removed in 1.9. Gate: Amir merges; deploy composite index via Cloud
-  Shell (`firebase deploy --only firestore:indexes`); verify signed-in
-  family sees identical rack/plan, anonymous still works, fallback logs
-  trend to zero. No enforcement yet (1.8).
+  removed in 1.9.
+  ✅ Done live 2026-12-18: PR #24 merged (`115be74`), anonymous rack
+  unchanged (92 recipes), composite index deployed/building. No
+  enforcement yet (1.8).
 
 **1.8 Enforce auth** `[both]` ⚠️ behavior-changing
 - Changes: `AUTH_REQUIRED=true`: API + web require sign-in; anonymous
-  requests get 401 with a friendly sign-in page in the web app. MCP
-  endpoint is *not* flipped here (that's Phase 2's grace period), but its
-  unauthenticated use is now the only open surface and is logged.
-- Depends on: 1.5 gate (all family onboarded) + 1.7 gate. Amir flips the
-  flag / merges, ideally at a time family is reachable.
+  requests get 401 with a friendly sign-in page in the web app.
+  (2026-12-18 decision, superseding the original "MCP not flipped here"
+  plan: hosted MCP tool calls are enforced in 1.8 too — discovery
+  `initialize`/`tools/list` stays anonymous per §4, every `tools/call`
+  requires a Bearer ID token + household membership. PATs remain
+  Phase 2; until then MCP clients need a Firebase ID token, and the
+  local stdio server's anonymous REST calls will 401 after the flip.)
+- Depends on: 1.5 gate (all family onboarded ✅ confirmed 2026-12-18) +
+  1.7 gate (✅ live 2026-12-18). Amir flips the flag, ideally at a time
+  family is reachable.
 - Verify: signed-out browser sees sign-in, not data; each family member
-  signs in and sees the rack; logs show no legitimate-user 401s after
-  the first day.
-- Breaks/rollback: someone locked out → flip flag back to log-only
-  (minutes, no deploy of new code if flag is env/config); data untouched.
+  signs in and sees the rack; anonymous API + MCP tool call get 401;
+  logs show no legitimate-user 401s after the first day.
+- Breaks/rollback: someone locked out → flip `AUTH_REQUIRED` back to
+  `false` in `functions/.env` and merge (Cloud Build redeploys
+  functions, ~minutes; web follows via `GET /api/auth/status`, no web
+  redeploy); data untouched.
 - Done when: a full week (or agreed period) of enforced auth with no
   lockouts and no rollback.
+- Status (2026-12-18): code ready in the 1.8 PR, flag OFF by default in
+  code and in the committed `functions/.env` (`AUTH_REQUIRED=false`), so
+  merging changes nothing. Flag on: recipes/meal-plan API + MCP tool
+  calls 401 anonymous/invalid, members scoped as in 1.7 (cross-household
+  404, dual-read kept until 1.9), authenticated no-household users are
+  bootstrapped to a solo household instead of locked out, resolver
+  errors fail closed (500). Web learns the flag from the public
+  `GET /api/auth/status` (+ 401 backstop) and shows an in-place sign-in
+  gate signed-out (deep links preserved; `/join` + `/household` open);
+  flag off the web is exactly 1.7. **Flip procedure:** edit
+  `functions/.env` → `AUTH_REQUIRED=true`, merge to master (Cloud Build
+  trigger `deploy-functions-master` redeploys functions because
+  `functions/**` changed; or manually
+  `firebase deploy --only functions --project recipe-rack-ighp8` from
+  Cloud Shell), wait for deploy, then verify (anon API 401, member
+  200/92, anon MCP `tools/call` 401, signed-out web prompt). Rollback is
+  the same edit back to `false`. ⚠️ Timing: Amir wants Phase 1 finished
+  before the weekend / Zurich trip (Dec 20) — flipping right before
+  travel shortens the soak/watch period; flip only while family is
+  reachable and rollback is at hand.
 
 **1.9 Hardening + cleanup** `[both]` ⚠️ contains the irreversible step
 - Changes, in order, each verified before the next: (a) deny-all
@@ -988,6 +1015,9 @@ metadata only. Rough sub-steps are listed in the `features.md` entry.
 
 ## 13. Status as of 2026-12-17 evening — continue here
 
+(Updated 2026-12-18: 1.6 applied/verified, 1.7 live, 1.8 code-ready
+flag-off — see the dated status notes in §11 and Next steps below.)
+
 Written at end of day 2026-12-17 so work can resume (2026-12-18) without
 context loss. Master at that point: PR #21 merged (`977b354`).
 
@@ -1064,11 +1094,14 @@ all recipes visible to everyone. That changes only at 1.7/1.8.
 1. ✅ **1.6 Backfill migration** — applied + verified 2026-12-18 via
    Cloud Shell: 92/92 recipes tagged to the family household, meal plan
    copied (22 entries, legacy untouched), verification re-run toTag=0.
-2. **1.7 Household scoping with dual-read** (+ household switcher UI) —
-   code ready 2026-12-18, awaiting Amir's merge + index deploy +
-   signed-in/anonymous verification (see §11 step 1.7 status).
-3. **1.8 Enforcement** — hard-gated on the 1.5 onboarding gate above plus
-   1.7 gate; rollback is a flag flip.
+2. ✅ **1.7 Household scoping with dual-read** (+ household switcher UI) —
+   merged PR #24 (`115be74`) and live 2026-12-18: anonymous unchanged
+   (92), composite index deployed/building (see §11 step 1.7 status).
+3. **1.8 Enforcement** — code ready 2026-12-18 in the 1.8 PR, flag OFF
+   (`functions/.env` `AUTH_REQUIRED=false`); gates satisfied (1.5
+   onboarding confirmed + 1.7 live). Amir merges, then flips the flag
+   per §11 step 1.8 when family is reachable; rollback is a flag flip.
+   Note the pre-weekend/Zurich (Dec 20) soak risk in §11.
 4. **1.9 Hardening** — deny-all rules, CORS, remove dual-read, delete
    `mealPlans/default` last after a quiet period + export.
 

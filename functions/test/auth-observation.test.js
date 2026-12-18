@@ -46,7 +46,7 @@ test("valid token attaches identity and logs authenticated", async () => {
   });
   assert.equal(nextCalls, 1);
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(req.user, { uid: "uid-amir", email: "amir@example.com", provider: "google.com" });
+  assert.deepEqual(req.user, { uid: "uid-amir", email: "amir@example.com", name: null, picture: null, provider: "google.com" });
   assert.equal(logger.entries.length, 1);
   assert.equal(logger.entries[0].msg, "auth_observation");
   assert.equal(logger.entries[0].data.authState, "authenticated");
@@ -135,6 +135,7 @@ test("bootstrap path is skipped (keeps its own 401 contract)", async () => {
   assert.equal(verifyCalls, 0);
   assert.equal(logger.entries.length, 0);
   assert.equal(isObservedPath("/api/me/bootstrap"), false);
+  assert.equal(isObservedPath("/api/auth/status"), false);
   assert.equal(isObservedPath("/api/recipes/getAll"), true);
   assert.equal(isObservedPath("/mcp"), true);
   assert.equal(isObservedPath("/"), false);

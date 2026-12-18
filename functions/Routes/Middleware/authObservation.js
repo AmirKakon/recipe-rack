@@ -4,7 +4,10 @@
 // Observes identity on API + MCP routes and logs it, but NEVER rejects:
 // missing/invalid/expired tokens and any middleware error simply continue
 // the request exactly as before (fail-open, zero 401s introduced).
-// Enforcement is step 1.8; data scoping is step 1.7. The bootstrap
+// Enforcement is step 1.8 (householdScope middleware, AUTH_REQUIRED
+// flag); data scoping is step 1.7. This middleware stays log-only either
+// way — it only attaches identity for the scope/enforcement middleware.
+// The bootstrap
 // endpoint (step 1.2) is skipped — it has its own 401 contract and
 // verifies the token itself.
 //
@@ -13,7 +16,9 @@
 // where the platform allows env updates). Default: enabled.
 
 const OBSERVED_PREFIXES = ["/api/", "/mcp"];
-const SKIP_PATHS = new Set(["/api/me/bootstrap"]);
+// Bootstrap has its own 401 contract; auth/status is a public flag read
+// on every web page load (1.8) — logging it would drown the signal.
+const SKIP_PATHS = new Set(["/api/me/bootstrap", "/api/auth/status"]);
 
 const isObservedPath = (path) =>
   typeof path === "string" &&
@@ -59,6 +64,10 @@ const createAuthObservationMiddleware = ({ verifyBearerToken, logger, isEnabled 
           req.user = {
             uid: identity.uid,
             email: identity.email || null,
+            // name/picture ride along for the 1.8 bootstrap-on-enforce
+            // path; they are never logged (see observation below).
+            name: identity.name || null,
+            picture: identity.picture || null,
             provider: identity.provider || null,
           };
           observation.authState = "authenticated";
