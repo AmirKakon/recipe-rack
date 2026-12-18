@@ -676,7 +676,10 @@ Rules for every sub-step below:
   the same edit back to `false`. ⚠️ Timing: Amir wants Phase 1 finished
   before the weekend / Zurich trip (Dec 20) — flipping right before
   travel shortens the soak/watch period; flip only while family is
-  reachable and rollback is at hand.
+  reachable and rollback is at hand. **Flip PR opened 2026-12-18**
+  (`chore/enable-auth-required`, `AUTH_REQUIRED=true`): enforcement
+  takes effect only when Amir merges it and the functions redeploy
+  completes; until then the flag remains OFF live.
 
 **1.9 Hardening + cleanup** `[both]` ⚠️ contains the irreversible step
 - Changes, in order, each verified before the next: (a) deny-all
@@ -1097,11 +1100,13 @@ all recipes visible to everyone. That changes only at 1.7/1.8.
 2. ✅ **1.7 Household scoping with dual-read** (+ household switcher UI) —
    merged PR #24 (`115be74`) and live 2026-12-18: anonymous unchanged
    (92), composite index deployed/building (see §11 step 1.7 status).
-3. **1.8 Enforcement** — code ready 2026-12-18 in the 1.8 PR, flag OFF
-   (`functions/.env` `AUTH_REQUIRED=false`); gates satisfied (1.5
-   onboarding confirmed + 1.7 live). Amir merges, then flips the flag
-   per §11 step 1.8 when family is reachable; rollback is a flag flip.
-   Note the pre-weekend/Zurich (Dec 20) soak risk in §11.
+3. **1.8 Enforcement** — code merged 2026-12-18 (PR #25, `1b126db`),
+   verified live flag OFF (`authRequired:false`, anonymous unchanged);
+   gates satisfied (1.5 onboarding confirmed + 1.7 live). Flip PR
+   `chore/enable-auth-required` opened 2026-12-18 — enforcement starts
+   when Amir merges it + functions redeploy; rollback is flipping back
+   to `false` the same way. Note the pre-weekend/Zurich (Dec 20) soak
+   risk in §11.
 4. **1.9 Hardening** — deny-all rules, CORS, remove dual-read, delete
    `mealPlans/default` last after a quiet period + export.
 
