@@ -20,7 +20,11 @@ import {
   type User,
 } from 'firebase/auth';
 import { getFirebaseAuth, isFirebaseAuthConfigured } from '@/lib/firebase-client';
-import { setIdTokenProvider, setActiveHouseholdId as setApiActiveHouseholdId } from '@/lib/api-fetch';
+import {
+  setIdTokenProvider,
+  setActiveHouseholdId as setApiActiveHouseholdId,
+  setAuthRequiredListener,
+} from '@/lib/api-fetch';
 import { RECIPE_API_BASE_URL } from '@/lib/recipes-api';
 import {
   activeHouseholdStorageKey,
@@ -49,6 +53,12 @@ export interface AuthState {
   /** Active household id sent as X-Household-Id; null signed out/unknown. */
   activeHouseholdId: string | null;
   setActiveHousehold: (householdId: string) => void;
+  /**
+   * Step 1.8 enforcement state from GET /api/auth/status: true = API
+   * requires sign-in (web shows the sign-in gate signed-out), false =
+   * 1.7 behavior, null = status not known yet.
+   */
+  authRequired: boolean | null;
 }
 
 const AuthContext = createContext<AuthState>({
@@ -59,15 +69,19 @@ const AuthContext = createContext<AuthState>({
   households: [],
   activeHouseholdId: null,
   setActiveHousehold: () => {},
+  authRequired: null,
 });
 
 export function useAuth() {
   return useContext(AuthContext);
 }
 
-// Optional sign-in (Phase 1 step 1.4): signed-out use is identical to before.
-// Signing in only (a) attaches ID tokens to API calls, (b) bootstraps the
-// user/household once, and (c) scopes local caches per user.
+// Sign-in (Phase 1 step 1.4; enforcement step 1.8): while the server's
+// AUTH_REQUIRED flag is off, signed-out use is identical to before. When
+// it flips on, authRequired (from /api/auth/status) turns on the web
+// sign-in gate for signed-out visitors. Signing in (a) attaches ID
+// tokens to API calls, (b) bootstraps the user/household once, and
+// (c) scopes local caches per user.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null | undefined>(
@@ -76,6 +90,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const previousUidRef = useRef<string | null | undefined>(undefined);
   const bootstrappedUidsRef = useRef<Set<string>>(new Set());
   const [households, setHouseholds] = useState<Household[]>([]);
+  const [authRequired, setAuthRequired] = useState<boolean | null>(null);
+
+  // Step 1.8: learn the enforcement state once on load. Any failure
+  // (API down, older functions without the endpoint during rollout)
+  // resolves to false — never lock the web UI on a status hiccup; if
+  // the API really is enforcing, the first 401 flips this via the
+  // api-fetch listener below.
+  useEffect(() => {
+    let cancelled = false;
+    setAuthRequiredListener(() => {
+      if (!cancelled) setAuthRequired(true);
+    });
+    // Bound the wait: signed-out visitors see a loading gate until the
+    // status is known, and a functions cold start must not hang it.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    fetch(`${RECIPE_API_BASE_URL}/api/auth/status`, { signal: controller.signal })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setAuthRequired(false);
+          return;
+        }
+        const body = await res.json().catch(() => null);
+        if (!cancelled) setAuthRequired(body?.data?.authRequired === true);
+      })
+      .catch(() => {
+        if (!cancelled) setAuthRequired(false);
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearTimeout(timeout);
+      setAuthRequiredListener(null);
+    };
+  }, []);
   const [activeHouseholdId, setActiveHouseholdIdState] = useState<string | null>(null);
   const activeHouseholdRef = useRef<string | null>(null);
 
@@ -267,6 +318,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         households,
         activeHouseholdId,
         setActiveHousehold,
+        authRequired,
       }}
     >
       {children}

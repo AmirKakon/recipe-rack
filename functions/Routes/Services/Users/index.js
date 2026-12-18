@@ -40,6 +40,10 @@ const createUserService = ({ db, now }) => {
   // Idempotently create users/{uid} + a solo household on first sign-in.
   // Safe to call on every sign-in: existing users are returned unchanged
   // (profile fields refreshed if the identity provider reports new values).
+  // Step 1.8: an existing user with NO household membership at all (e.g.
+  // removed from their only household) is healed with a fresh solo
+  // household, so enforcement can never lock a signed-in user out of the
+  // app entirely — they land on an empty rack of their own instead.
   const bootstrapUser = async (identity) => {
     const { uid, email, name, picture } = identity || {};
     if (!uid || typeof uid !== "string") {
@@ -54,20 +58,57 @@ const createUserService = ({ db, now }) => {
       if (userSnap.exists) {
         const user = userSnap.data();
         // All transaction reads before any writes (Firestore requirement):
-        // read the default household before the profile-refresh write.
+        // read every household the user claims before any write, so the
+        // no-membership heal below never writes-then-reads.
+        const candidateIds = [
+          user.defaultHouseholdId,
+          ...(Array.isArray(user.householdIds) ? user.householdIds : []),
+        ].filter((id, i, all) => id && all.indexOf(id) === i);
         let household = null;
-        if (user.defaultHouseholdId) {
+        for (const householdId of candidateIds) {
           const householdSnap = await tx.get(
-            db.collection("households").doc(user.defaultHouseholdId)
+            db.collection("households").doc(householdId)
           );
-          if (householdSnap.exists) {
+          if (householdSnap.exists && isMember(householdSnap.data(), uid)) {
             household = { id: householdSnap.id, ...householdSnap.data() };
+            break;
           }
         }
         const profilePatch = {};
         if (name && name !== user.displayName) profilePatch.displayName = name;
         if (email && email !== user.email) profilePatch.email = email;
         if (picture && picture !== user.photoURL) profilePatch.photoURL = picture;
+        if (!household) {
+          // No membership anywhere: heal with a solo household (1.8).
+          const householdRef = db.collection("households").doc();
+          const createdAt = stamp();
+          const solo = {
+            name: defaultHouseholdName(name || user.displayName),
+            createdBy: uid,
+            createdAt,
+            members: { [uid]: { role: ROLES.OWNER, joinedAt: createdAt } },
+          };
+          const householdIds = [
+            ...(Array.isArray(user.householdIds) ? user.householdIds : []),
+            householdRef.id,
+          ];
+          tx.set(householdRef, solo);
+          tx.set(
+            userRef,
+            { ...profilePatch, householdIds, defaultHouseholdId: householdRef.id },
+            { merge: true }
+          );
+          Object.assign(user, profilePatch, {
+            householdIds,
+            defaultHouseholdId: householdRef.id,
+          });
+          return {
+            user: { uid, ...user },
+            household: { id: householdRef.id, ...solo },
+            created: false,
+            healed: true,
+          };
+        }
         if (Object.keys(profilePatch).length > 0) {
           tx.set(userRef, profilePatch, { merge: true });
           Object.assign(user, profilePatch);
