@@ -11,7 +11,7 @@ app.post("/api/recipes/create", async (req, res) => {
     if (!recipeData.title || !Array.isArray(recipeData.ingredients) || !Array.isArray(recipeData.instructions)) {
       return res.status(400).send("Missing or invalid required fields");
     }
-    const result = await RecipeService.createRecipe(recipeData);
+    const result = await RecipeService.createRecipe(recipeData, req.scope);
 
     res.status(200).send({ id: result.recipeId });
   } catch (error) {
@@ -38,7 +38,7 @@ app.post("/api/recipes/uploadImage", async (req, res) => {
 // Get a single recipe
 app.get("/api/recipes/get/:id", async (req, res) => {
   try {
-    const recipe = await RecipeService.getRecipe(req.params.id);
+    const recipe = await RecipeService.getRecipe(req.params.id, req.scope);
     return res.status(200).send({ status: "Success", data: recipe });
   } catch (error) {
     return sendServiceError(res, error, "Error getting recipe", logger);
@@ -48,7 +48,7 @@ app.get("/api/recipes/get/:id", async (req, res) => {
 // Get all recipes
 app.get("/api/recipes/getAll", async (req, res) => {
   try {
-    const recipes = await RecipeService.getAllRecipes();
+    const recipes = await RecipeService.getAllRecipes(req.scope);
 
     return res.status(200).send({
       status: "Success",
@@ -71,7 +71,7 @@ app.put("/api/recipes/update/:id", async (req, res) => {
       return res.status(400).send("Missing or invalid required fields");
     }
 
-    await RecipeService.updateRecipe({ ...recipeData, id });
+    await RecipeService.updateRecipe({ ...recipeData, id }, req.scope);
     return res.status(200).send({ status: "Success", msg: "Recipe Updated" });
   } catch (error) {
     return sendServiceError(res, error, "Error updating recipe", logger);
@@ -81,7 +81,7 @@ app.put("/api/recipes/update/:id", async (req, res) => {
 // Delete a recipe
 app.delete("/api/recipes/delete/:id", async (req, res) => {
   try {
-    await RecipeService.deleteRecipe(req.params.id);
+    await RecipeService.deleteRecipe(req.params.id, req.scope);
     return res.status(200).send({ status: "Success", msg: "Recipe Deleted" });
   } catch (error) {
     return sendServiceError(res, error, "Error deleting recipe", logger);

@@ -20,10 +20,12 @@ import {
   type User,
 } from 'firebase/auth';
 import { getFirebaseAuth, isFirebaseAuthConfigured } from '@/lib/firebase-client';
-import { setIdTokenProvider } from '@/lib/api-fetch';
+import { setIdTokenProvider, setActiveHouseholdId as setApiActiveHouseholdId } from '@/lib/api-fetch';
 import { RECIPE_API_BASE_URL } from '@/lib/recipes-api';
 import {
+  activeHouseholdStorageKey,
   isIdentityTransition,
+  resolveActiveHouseholdId,
   shouldBootstrap,
   shouldFallbackToRedirect,
 } from '@/lib/auth-utils';
@@ -32,7 +34,7 @@ import {
   JOIN_REDIRECT_DELAY_MS,
   PENDING_INVITE_KEY,
 } from '@/lib/invite-utils';
-import { redeemInvite } from '@/lib/household-api';
+import { listMyHouseholds, redeemInvite, type Household } from '@/lib/household-api';
 import { toast } from '@/hooks/use-toast';
 
 export interface AuthState {
@@ -42,6 +44,11 @@ export interface AuthState {
   configured: boolean;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Households the signed-in user belongs to (step 1.7 switcher). */
+  households: Household[];
+  /** Active household id sent as X-Household-Id; null signed out/unknown. */
+  activeHouseholdId: string | null;
+  setActiveHousehold: (householdId: string) => void;
 }
 
 const AuthContext = createContext<AuthState>({
@@ -49,6 +56,9 @@ const AuthContext = createContext<AuthState>({
   configured: false,
   signIn: async () => {},
   signOut: async () => {},
+  households: [],
+  activeHouseholdId: null,
+  setActiveHousehold: () => {},
 });
 
 export function useAuth() {
@@ -65,6 +75,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const previousUidRef = useRef<string | null | undefined>(undefined);
   const bootstrappedUidsRef = useRef<Set<string>>(new Set());
+  const [households, setHouseholds] = useState<Household[]>([]);
+  const [activeHouseholdId, setActiveHouseholdIdState] = useState<string | null>(null);
+  const activeHouseholdRef = useRef<string | null>(null);
+
+  const applyActiveHousehold = useCallback(
+    (uid: string | null, householdId: string | null, clearCache: boolean) => {
+      const changed = activeHouseholdRef.current !== householdId;
+      activeHouseholdRef.current = householdId;
+      setActiveHouseholdIdState(householdId);
+      setApiActiveHouseholdId(uid ? householdId : null);
+      if (uid && householdId) {
+        try {
+          localStorage.setItem(activeHouseholdStorageKey(uid), householdId);
+        } catch {}
+      }
+      // Never show one household's cached recipes/plan under another.
+      if (clearCache && changed) queryClient.clear();
+    },
+    [queryClient]
+  );
+
+  const refreshHouseholds = useCallback(
+    async (uid: string) => {
+      try {
+        const { households: mine, defaultHouseholdId } = await listMyHouseholds();
+        setHouseholds(mine);
+        let stored: string | null = null;
+        try {
+          stored = localStorage.getItem(activeHouseholdStorageKey(uid));
+        } catch {}
+        applyActiveHousehold(
+          uid,
+          resolveActiveHouseholdId(mine.map((h) => h.id), defaultHouseholdId, stored),
+          true
+        );
+      } catch {
+        // Non-blocking: server falls back to the default household.
+      }
+    },
+    [applyActiveHousehold]
+  );
+
+  const setActiveHousehold = useCallback(
+    (householdId: string) => {
+      const uid = previousUidRef.current;
+      if (!uid) return;
+      applyActiveHousehold(uid, householdId, true);
+    },
+    [applyActiveHousehold]
+  );
 
   useEffect(() => {
     const auth = getFirebaseAuth();
@@ -83,6 +143,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       previousUidRef.current = nextUid;
       setUser(nextUser);
+      if (!nextUser) {
+        setHouseholds([]);
+        applyActiveHousehold(null, null, false);
+      }
       setIdTokenProvider(
         nextUser ? () => nextUser.getIdToken().catch(() => null) : null
       );
@@ -99,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           )
           .then((res) => {
             if (res.ok && nextUid) bootstrappedUidsRef.current.add(nextUid);
+            if (nextUid) return refreshHouseholds(nextUid);
           })
           .catch(() => {})
           .then(() => {
@@ -119,6 +184,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     ? `You're already in ${result.household.name}`
                     : `Welcome to ${result.household.name}`,
                 });
+                if (nextUid) {
+                  // Joined household becomes the default server-side;
+                  // make it active here too.
+                  try {
+                    localStorage.setItem(
+                      activeHouseholdStorageKey(nextUid),
+                      result.household.id
+                    );
+                  } catch {}
+                  refreshHouseholds(nextUid);
+                }
                 // If the join completed here while the user is still on
                 // /join (e.g. redirect sign-in returned without the code
                 // in the URL), land them back in Recipe Rack. Slightly
@@ -143,9 +219,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 } catch {}
               });
           });
+      } else if (nextUser && nextUid) {
+        // Already bootstrapped this session (e.g. sign-out/sign-in):
+        // still load households for the switcher + scoping header.
+        refreshHouseholds(nextUid);
       }
     });
-  }, [queryClient]);
+  }, [queryClient, applyActiveHousehold, refreshHouseholds]);
 
   const signIn = useCallback(async () => {
     const auth = getFirebaseAuth();
@@ -179,7 +259,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, configured: isFirebaseAuthConfigured, signIn, signOut }}
+      value={{
+        user,
+        configured: isFirebaseAuthConfigured,
+        signIn,
+        signOut,
+        households,
+        activeHouseholdId,
+        setActiveHousehold,
+      }}
     >
       {children}
     </AuthContext.Provider>

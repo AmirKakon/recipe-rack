@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { LogIn, LogOut, Users } from 'lucide-react';
+import { Check, LogIn, LogOut, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -21,7 +21,7 @@ import { useToast } from '@/hooks/use-toast';
 // app looks exactly as before. Signed in: avatar circle in the header;
 // name + Sign out live in its dropdown menu.
 export function AuthButton() {
-  const { user, configured, signIn, signOut } = useAuth();
+  const { user, configured, signIn, signOut, households, activeHouseholdId, setActiveHousehold } = useAuth();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -98,6 +98,33 @@ export function AuthButton() {
         {user.email && user.displayName ? (
           <div className="truncate px-2 pb-1.5 text-xs text-muted-foreground" title={user.email}>
             {user.email}
+          </div>
+        ) : null}
+        {households.length > 1 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+              Active household
+            </DropdownMenuLabel>
+            {households.map((household) => (
+              <DropdownMenuItem
+                key={household.id}
+                aria-label={`Switch to ${household.name}`}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  setActiveHousehold(household.id);
+                }}
+              >
+                <span className="flex h-4 w-4 items-center justify-center">
+                  {household.id === activeHouseholdId ? <Check className="h-4 w-4" /> : null}
+                </span>
+                <span className="truncate">{household.name}</span>
+              </DropdownMenuItem>
+            ))}
+          </>
+        ) : households.length === 1 ? (
+          <div className="truncate px-2 pb-1.5 text-xs text-muted-foreground" title={households[0].name}>
+            {households[0].name}
           </div>
         ) : null}
         <DropdownMenuSeparator />

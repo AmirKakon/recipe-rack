@@ -38,8 +38,8 @@ const itemKey = (aisle: string, name: string) => `${aisle}::${name}`;
 
 export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelectedIds }: ShoppingListDialogProps) {
   const { toast } = useToast();
-  const { user } = useAuth();
-  const storageKey = shoppingListKey(user?.uid ?? null);
+  const { user, activeHouseholdId } = useAuth();
+  const storageKey = shoppingListKey(user?.uid ?? null, user ? activeHouseholdId : null);
   const [phase, setPhase] = useState<'select' | 'list'>('select');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState('');

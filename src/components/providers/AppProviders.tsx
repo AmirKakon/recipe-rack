@@ -55,7 +55,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
 // Persisted recipe cache is scoped to the signed-in user (or anon), so a
 // shared device never shows one account's cached list under another.
 function PersistedRecipesScope({ queryClient }: { queryClient: QueryClient }) {
-  const { user } = useAuth();
-  usePersistedRecipes(queryClient, user === undefined ? undefined : (user?.uid ?? null));
+  const { user, activeHouseholdId } = useAuth();
+  usePersistedRecipes(
+    queryClient,
+    user === undefined ? undefined : (user?.uid ?? null),
+    user ? activeHouseholdId : null
+  );
   return null;
 }

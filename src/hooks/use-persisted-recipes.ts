@@ -13,12 +13,12 @@ interface StoredRecipes {
   recipes: Recipe[];
 }
 
-function readStoredRecipes(uid: string | null): StoredRecipes | null {
+function readStoredRecipes(uid: string | null, householdId: string | null): StoredRecipes | null {
   try {
     // Signed-out reads fall back to the legacy key so today's cache still
     // works; signed-in reads only ever see that user's own cache.
     const raw =
-      localStorage.getItem(persistedRecipesKey(uid)) ??
+      localStorage.getItem(persistedRecipesKey(uid, householdId)) ??
       (uid ? null : localStorage.getItem(LEGACY_PERSISTED_RECIPES_KEY));
     if (!raw) return null;
     const stored = JSON.parse(raw) as StoredRecipes;
@@ -29,9 +29,9 @@ function readStoredRecipes(uid: string | null): StoredRecipes | null {
   }
 }
 
-function writeStoredRecipes(uid: string | null, recipes: Recipe[], savedAt: number) {
+function writeStoredRecipes(uid: string | null, householdId: string | null, recipes: Recipe[], savedAt: number) {
   try {
-    localStorage.setItem(persistedRecipesKey(uid), JSON.stringify({ savedAt, recipes }));
+    localStorage.setItem(persistedRecipesKey(uid, householdId), JSON.stringify({ savedAt, recipes }));
   } catch {
     // Quota exceeded or storage disabled: the app still works, it just loads from the network.
   }
@@ -40,10 +40,14 @@ function writeStoredRecipes(uid: string | null, recipes: Recipe[], savedAt: numb
 // Restores the last-seen recipe list after mount (not during render, so statically
 // rendered pages hydrate cleanly), then always revalidates: a stored copy may be recent
 // enough to look "fresh" to react-query, but it was not fetched in this session.
-export function usePersistedRecipes(queryClient: QueryClient, uid: string | null | undefined) {
+export function usePersistedRecipes(
+  queryClient: QueryClient,
+  uid: string | null | undefined,
+  householdId: string | null = null
+) {
   useEffect(() => {
     if (uid === undefined) return; // auth state unknown: don't touch any cache yet
-    const stored = readStoredRecipes(uid);
+    const stored = readStoredRecipes(uid, householdId);
     if (stored && !queryClient.getQueryData(recipeKeys.all)) {
       queryClient.setQueryData(recipeKeys.all, stored.recipes, { updatedAt: stored.savedAt });
       queryClient.invalidateQueries({ queryKey: recipeKeys.all }, { cancelRefetch: false });
@@ -52,7 +56,7 @@ export function usePersistedRecipes(queryClient: QueryClient, uid: string | null
     return queryClient.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated' || event.query.queryKey[0] !== recipeKeys.all[0]) return;
       const { data, dataUpdatedAt } = event.query.state;
-      if (Array.isArray(data)) writeStoredRecipes(uid, data, dataUpdatedAt);
+      if (Array.isArray(data)) writeStoredRecipes(uid, householdId, data, dataUpdatedAt);
     });
-  }, [queryClient, uid]);
+  }, [queryClient, uid, householdId]);
 }

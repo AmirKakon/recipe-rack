@@ -13,6 +13,16 @@ export function setIdTokenProvider(provider: IdTokenProvider | null) {
   idTokenProvider = provider;
 }
 
+// Step 1.7: active household selection. AuthProvider registers the current
+// household id; apiFetch sends it as X-Household-Id alongside the ID token
+// so the server scopes recipes/meal plan to that household. Signed out, no
+// header is sent and the legacy unscoped behavior applies.
+let activeHouseholdId: string | null = null;
+
+export function setActiveHouseholdId(householdId: string | null) {
+  activeHouseholdId = householdId;
+}
+
 export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
   let token: string | null = null;
   try {
@@ -23,5 +33,6 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
   if (!token) return fetch(input, init);
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${token}`);
+  if (activeHouseholdId) headers.set('X-Household-Id', activeHouseholdId);
   return fetch(input, { ...init, headers });
 }
