@@ -1013,6 +1013,24 @@ fix PR for Amir's review, never auto-merge. Guardrails: rate-limit/spam
 once multi-household; never attach recipe contents or tokens, context
 metadata only. Rough sub-steps are listed in the `features.md` entry.
 
+### Side task 2: runtime config toggle for AUTH_REQUIRED (backlog)
+
+Approved 2026-12-18, parallel to Phase 1, non-blocking. Canonical
+backlog entry: `features.md` → Backlog → "Runtime config toggle for
+AUTH_REQUIRED (side task)".
+
+Motivation: Amir questioned why flipping `AUTH_REQUIRED` needs a PR +
+full redeploy when it's only a config change — because the env var is
+baked in at deploy time. Refactor: Firestore `system/config.authRequired`
+read at runtime with ~30–60s cache, env var as bootstrap fallback when
+the doc is missing; flip/rollback becomes a one-field console edit
+effective within a minute. Guardrails: last-known value served on
+refresh failure (no enforcement flapping), owner/admin-only writes
+(rules deny client write to `system/*`; deny-all in 1.9 covers it),
+structured log on every observed flip, mocked tests for
+present/absent/error/cache paths. Until this lands, the §11 step 1.8
+flip/rollback procedure (edit `functions/.env`, merge, redeploy) stands.
+
 ## 13. Status as of 2026-12-17 evening — continue here
 
 (Updated 2026-12-18: 1.6 applied/verified, 1.7 live, 1.8 code-ready
