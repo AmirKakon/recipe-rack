@@ -131,6 +131,7 @@ MealPlanEntry { date: 'YYYY-MM-DD'; mealType: 'breakfast' | 'lunch' | 'dinner'; 
 | **Cache the meal plan** like recipes | The planner still fetches the plan on every visit |
 | **Accounts / sharing** | Currently a single shared family rack, no auth |
 | **Bug reporting from UI + MCP** (side task) | Capture bugs with context attached instead of chat screenshots — see [detail below](#bug-reporting-from-ui--mcp-side-task) |
+| **Mobile-first UX/UI audit** (side task) | Walk every screen at phone widths and fix overflow/tap-target/layout issues — see [detail below](#mobile-first-uxui-audit-side-task) |
 
 ### AI
 | Idea | Why |
@@ -189,6 +190,67 @@ Rough sub-steps (each PR-sized, §11 style):
 4. Owner backlog view (list, status/severity triage).
 5. Notification hook to Muse on new report → triage → fix PR.
 6. Later: GitHub Issues sync.
+
+### Mobile-first UX/UI audit (side task)
+
+Parallel to multi-user work, non-blocking (approved 2026-12-19;
+cross-ref `docs/multi-user-design.md` §12).
+
+- **Motivation:** Amir's screenshot 2026-12-19 (Android): the
+  empty-state card's CTA buttons ("Let's Cook Up Something!" /
+  "Get a Suggestion") overflow and are clipped at both screen
+  edges. The app is used on phones first (family, kitchen), so
+  mobile layout needs a systematic pass, not one-off fixes.
+- **Scope — walk every screen at phone widths (360–430px):**
+  home/recipe list, recipe detail, add/edit recipe, suggest/AI
+  flows, planner, shopping list, household/join, sign-in gate,
+  header + household switcher, and all empty states.
+- **Checklist per screen:**
+  - No horizontal overflow anywhere (the known empty-state bug is
+    the first instance to fix).
+  - Tap targets ≥44px, comfortable spacing between adjacent
+    actions.
+  - Text truncation/wrapping (long Hebrew + English titles,
+    buttons, chips/tags) without clipping or layout shift.
+  - Sticky header/actions behave (don't cover content, reachable
+    one-handed); primary action placement.
+  - Forms + on-screen keyboard: fields not hidden behind the
+    keyboard, correct input types, submit reachable.
+  - Dialogs, dropdowns, menus fit small screens and are
+    dismissible; nothing renders off-screen.
+  - Image aspect ratios (recipe photos) consistent, no distortion
+    or excessive crop.
+  - Loading skeletons match final layout (no jarring reflow).
+  - Safe-area insets (notch/home indicator) respected.
+- **Household context visibility:** a signed-in user in a
+  solo/wrong household sees "Your Recipe Rack is Empty!" with no
+  hint they may be looking at the wrong household. Audit must
+  cover: which household am I in (visible without digging),
+  switch affordance discoverability, and empty-state guidance
+  (e.g. "You're viewing <household> — switch household / join
+  with an invite link") instead of only "Add Recipe".
+- **Method:** screenshot audit at emulated widths (360/390/430px)
+  per screen + state (signed-out gate, empty, populated, error),
+  prioritized findings list (overflow/blocking first, polish
+  last), then small PRs per screen/issue — one sub-step = one PR,
+  verified after merge. Final verification on real devices:
+  Android Chrome + iPhone Safari (incl. in-app browsers, where
+  the family actually opens links).
+- **Guardrails:** layout/UX only — no behavior or data changes
+  smuggled in; desktop layout must not regress; keep tap-target
+  and overflow checks as regression criteria for future UI PRs.
+
+Rough sub-steps (each PR-sized, §11 style):
+
+1. Screenshot audit + prioritized findings doc (no code changes).
+2. Fix known empty-state CTA overflow + any other horizontal
+   overflow found.
+3. Household context visibility (current household indicator,
+   switcher discoverability, empty-state guidance).
+4. Per-screen fixes in priority order (list/detail, forms,
+   planner/shopping, household/join/gate).
+5. Real-device verification pass (Android + iPhone Safari) and
+   findings close-out.
 
 ### Known limitations
 - **iPhone HEIC photos** — photo upload uses the browser's image decoder; if an iPhone photo fails, set Camera → Formats → **Most Compatible**. (An earlier fix broke uploads on Android and iPhone and was reverted.)
