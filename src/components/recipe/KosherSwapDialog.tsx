@@ -58,7 +58,7 @@ export function KosherSwapDialog({ recipe, open, onOpenChange }: KosherSwapDialo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold">Kosher Swaps</DialogTitle>
           <DialogDescription>

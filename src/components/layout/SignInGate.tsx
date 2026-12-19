@@ -56,6 +56,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
             to join an existing one.
           </p>
           <Button
+            className="min-h-11 w-full"
             disabled={!configured || busy}
             onClick={async () => {
               setBusy(true);

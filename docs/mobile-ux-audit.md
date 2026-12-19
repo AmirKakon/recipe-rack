@@ -28,10 +28,10 @@ Severity: **High** = clipped/blocking or every-screen friction;
 
 | # | Sev | Screen | Issue | Evidence | Fix size |
 |---|-----|--------|-------|----------|----------|
-| 1 | High | Home empty state | CTA row `flex gap-4` with two `size="lg"` (h-11, px-8) `whitespace-nowrap` buttons cannot fit 360–430px; both clipped at screen edges (Amir's screenshot). Card also has no horizontal padding, so text touches edges. | `src/app/HomePageClient.tsx:488-500`, `src/components/ui/button.tsx` (lg px-8, nowrap) | S |
+| 1 ✅ fix PR open | High | Home empty state | CTA row `flex gap-4` with two `size="lg"` (h-11, px-8) `whitespace-nowrap` buttons cannot fit 360–430px; both clipped at screen edges (Amir's screenshot). Card also has no horizontal padding, so text touches edges. | `src/app/HomePageClient.tsx:488-500`, `src/components/ui/button.tsx` (lg px-8, nowrap) | S |
 | 2 | High | Home empty state / household context | Empty rack gives no hint which household is active or that switching exists — solo-household users think recipes vanished. Active household is only inside the avatar dropdown. | `HomePageClient.tsx:488-500`; `src/components/layout/AuthButton.tsx:104-130` | M |
 | 3 | High | Header (home) | Sticky header stacks title + 4 full-width `size="lg"` buttons vertically on mobile and stays pinned (`sticky top-0`): roughly 300px of a ~700px viewport permanently consumed while scrolling the list. | `src/components/layout/Header.tsx:14-48` | M |
-| 4 | High | All dialogs | `DialogContent` is `w-full max-w-lg` with no side margin — flush to both screen edges on phones; close button is a 16px icon with no padding (tiny target, overlaps long titles). | `src/components/ui/dialog.tsx` DialogContent | S |
+| 4 ✅ fix PR open | High | All dialogs | `DialogContent` is `w-full max-w-lg` with no side margin — flush to both screen edges on phones; close button is a 16px icon with no padding (tiny target, overlaps long titles). | `src/components/ui/dialog.tsx` DialogContent | S |
 | 5 | High | Dialogs with forms | `max-h-[90vh]` + centered positioning: `vh` ignores mobile browser chrome/keyboard, so form footers (Save) can sit under the keyboard or off-screen; no `dvh`, no sticky footer. Scan dialog has no max-height at all. | `RecipeForm.tsx:580,984`; `HomePageClient.tsx:539`; `ShoppingListDialog.tsx:177`; swap/pantry/translate dialogs | M |
 | 6 | High | Add/edit form | Ingredient name/quantity inputs are `text-sm` (14px) → iOS Safari auto-zooms on focus and doesn't zoom back. Same for scan URL/TikTok inputs (`text-sm`). Main fields correctly use `text-base`. | `RecipeForm.tsx:853,866,1008,1051,1065` | S |
 | 7 | High | Planner | Densest screen, smallest targets: entry title `text-xs` truncated, remove button 28px, "Add" row ~24px tall `text-xs`, "Back to this week" bare `text-xs` link. Mis-taps likely; titles unreadable at a glance in kitchen. | `src/app/planner/page.tsx:113,146-172` | M |
@@ -45,8 +45,8 @@ Severity: **High** = clipped/blocking or every-screen friction;
 | 15 | Medium | Toasts | Mobile toasts pin to top, full-width, p-6 — cover the sticky header/title and ignore notch safe-area; long messages block the screen's primary area. | `src/components/ui/toast.tsx:20` | S |
 | 16 | Medium | Global viewport | No `viewport-fit=cover` / safe-area padding anywhere; `min-h-screen` (100vh) on gate/join/detail causes jumpiness with mobile browser chrome. Cook Mode fixed overlay has no safe-area padding for notch/home indicator, footer nav sits at very bottom edge. | `src/app/layout.tsx` (no viewport export); `SignInGate.tsx:34,44`; `join/page.tsx:103`; `CookMode.tsx:158,254` | S |
 | 17 | Medium | Hebrew/RTL | No `dir="auto"` on recipe titles, ingredients, instructions, or list cards (only Translate dialog sets dir). Hebrew titles render LTR-aligned, list markers/quantities can order oddly. Long Hebrew titles also lack `break-words` (overflow risk with nowrap contexts). | `RecipeView.tsx:128-130,265-295`; `RecipeList.tsx:104-115`; cf. `TranslateDialog.tsx:57,83` | S |
-| 18 | Low | Sign-in gate / join | Sign-in button not full-width (small target, left-aligned in card); otherwise gate/join cards are sound (max-w-md, p-4). | `SignInGate.tsx:58-75`; `join/page.tsx:103` | S |
-| 19 | Low | Recipe detail error state | "Go Home" + "Try Again" `flex space-x-4` lg buttons — same overflow pattern as #1 at 360px when both show. | `src/app/recipe/[id]/page.tsx:55-64` | S |
+| 18 ✅ fix PR open | Low | Sign-in gate / join | Sign-in button not full-width (small target, left-aligned in card); otherwise gate/join cards are sound (max-w-md, p-4). | `SignInGate.tsx:58-75`; `join/page.tsx:103` | S |
+| 19 ✅ fix PR open | Low | Recipe detail error state | "Go Home" + "Try Again" `flex space-x-4` lg buttons — same overflow pattern as #1 at 360px when both show. | `src/app/recipe/[id]/page.tsx:55-64` | S |
 | 20 | Low | Home loading skeleton | Skeleton rows don't match mobile card layout (title+tags+actions), causing reflow when recipes arrive. | `HomePageClient.tsx:439-455` | S |
 | 21 | Low | Holiday banner / suggest dialog | Banner wraps acceptably but CTA drops below text full-width-less; suggest result cards' sm buttons 36px. Acceptable, polish only. | `HolidayBanner.tsx:25-35`; `HomePageClient.tsx:560-640` | S |
 | 22 | Low | Avatar / switcher | Avatar target 40px (close to guideline); dropdown w-56 fits 360px; household names truncate with title tooltip (no tooltip on touch — long names indistinguishable). | `AuthButton.tsx:88,96,123` | S |
@@ -66,7 +66,7 @@ Severity: **High** = clipped/blocking or every-screen friction;
 
 ## Proposed fix sequence (one sub-step = one PR)
 
-1. **Overflow + dialog shell** (findings 1, 4, 19, 18): stack
+1. **Overflow + dialog shell** (findings 1, 4, 19, 18) — **fix PR opened 2026-12-19** (empty-state/error CTAs stack full-width on mobile + card padding; dialog/alert-dialog shell: side margin, `max-h-[calc(100dvh-2rem)]`, scrollable body, sticky footer, 44px close target; full-width sign-in button). Awaiting merge + real-device verification. Original scope: stack
    empty-state CTAs full-width on mobile + card padding; dialog
    side margin + 44px close target; error-state buttons wrap;
    full-width sign-in button. Small, visible, closes Amir's

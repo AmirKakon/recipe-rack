@@ -26,7 +26,7 @@ export function RecipePickerDialog({ recipes, open, onOpenChange, onPick, title 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-hidden flex flex-col">
+      <DialogContent className="sm:max-w-lg overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle>{title || 'Add a recipe'}</DialogTitle>
           <DialogDescription>Choose a recipe to add to this slot.</DialogDescription>
@@ -35,7 +35,7 @@ export function RecipePickerDialog({ recipes, open, onOpenChange, onPick, title 
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input placeholder="Search recipes…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" autoFocus />
         </div>
-        <div className="mt-2 flex-1 overflow-y-auto rounded-md border divide-y">
+        <div className="mt-2 min-h-0 flex-1 overflow-y-auto rounded-md border divide-y">
           {filtered.map((r) => (
             <button
               key={r.id}
