@@ -242,7 +242,7 @@ cross-ref `docs/multi-user-design.md` §12).
 
 Rough sub-steps (each PR-sized, §11 style):
 
-1. Screenshot audit + prioritized findings doc (no code changes).
+1. ✅ Screenshot/code audit + prioritized findings doc — [`docs/mobile-ux-audit.md`](docs/mobile-ux-audit.md) (2026-12-19: 22 findings, 7 High; fix sequence + real-device checklist inside).
 2. Fix known empty-state CTA overflow + any other horizontal
    overflow found.
 3. Household context visibility (current household indicator,
