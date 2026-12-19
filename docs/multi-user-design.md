@@ -1016,6 +1016,29 @@ fix PR for Amir's review, never auto-merge. Guardrails: rate-limit/spam
 once multi-household; never attach recipe contents or tokens, context
 metadata only. Rough sub-steps are listed in the `features.md` entry.
 
+### Side task: mobile-first UX/UI audit (backlog)
+
+Approved 2026-12-19, parallel to multi-user work, non-blocking.
+Canonical backlog entry: `features.md` → Backlog → "Mobile-first
+UX/UI audit (side task)".
+
+Motivation: Amir's 2026-12-19 Android screenshot — empty-state CTA
+buttons ("Let's Cook Up Something!" / "Get a Suggestion") overflow
+and clip at both screen edges. Scope: screenshot audit of every
+screen at 360–430px widths (home/list, detail, add/edit,
+suggest/AI, planner, shopping list, household/join, sign-in gate,
+header/switcher, empty states), checklist covering horizontal
+overflow, ≥44px tap targets, truncation/wrapping, sticky
+header/actions, forms/keyboard, dialogs/dropdowns, image aspect,
+loading skeletons, safe-area insets. Includes household-context
+visibility: a user in a solo/wrong household sees "Your Recipe
+Rack is Empty!" with no hint to switch — current-household
+indicator, switcher discoverability, and empty-state guidance are
+in scope. Method: prioritized findings first, then small PRs per
+screen/issue, verified on real Android + iPhone Safari. Layout/UX
+only; desktop must not regress. Rough sub-steps are listed in the
+`features.md` entry.
+
 ## 13. Status as of 2026-12-17 evening — continue here
 
 (Updated 2026-12-18: 1.6 applied/verified, 1.7 live, 1.8 code-ready
