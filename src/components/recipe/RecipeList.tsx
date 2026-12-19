@@ -46,7 +46,7 @@ export function RecipeList({ recipes, onDeleteRecipe, onEditRecipe, onToggleFavo
           <Badge
             key={index}
             variant={selectedCuisine === tag ? 'default' : 'secondary'}
-            className="cursor-pointer"
+            className="min-h-11 cursor-pointer px-3.5 py-2.5 md:min-h-0 md:px-2.5 md:py-0.5"
             onClick={(e) => { e.stopPropagation(); onCuisineClick(tag); }}
           >
             {tag}
@@ -63,7 +63,7 @@ export function RecipeList({ recipes, onDeleteRecipe, onEditRecipe, onToggleFavo
         variant="ghost"
         size="icon"
         onClick={(e) => { e.stopPropagation(); onToggleFavorite(recipe.id); }}
-        className={cn('h-8 w-8', recipe.isFavorite ? 'text-yellow-500 hover:text-yellow-600' : 'text-muted-foreground hover:text-yellow-500')}
+        className={cn('h-11 w-11 md:h-8 md:w-8', recipe.isFavorite ? 'text-yellow-500 hover:text-yellow-600' : 'text-muted-foreground hover:text-yellow-500')}
         aria-label={recipe.isFavorite ? `Unfavorite ${recipe.title}` : `Favorite ${recipe.title}`}
         aria-pressed={!!recipe.isFavorite}
       >
@@ -73,7 +73,7 @@ export function RecipeList({ recipes, onDeleteRecipe, onEditRecipe, onToggleFavo
         variant="ghost"
         size="icon"
         onClick={(e) => { e.stopPropagation(); onEditRecipe(recipe.id); }}
-        className="text-blue-600 hover:text-blue-700 h-8 w-8"
+        className="text-blue-600 hover:text-blue-700 h-11 w-11 md:h-8 md:w-8"
         aria-label={`Edit recipe ${recipe.title}`}
       >
         <Pencil className="h-4 w-4" />
@@ -82,7 +82,7 @@ export function RecipeList({ recipes, onDeleteRecipe, onEditRecipe, onToggleFavo
         variant="ghost"
         size="icon"
         onClick={(e) => { e.stopPropagation(); onDeleteRecipe(recipe.id); }}
-        className="text-destructive hover:text-red-700 h-8 w-8"
+        className="text-destructive hover:text-red-700 h-11 w-11 md:h-8 md:w-8"
         aria-label={`Delete recipe ${recipe.title}`}
       >
         <Trash2 className="h-4 w-4" />
@@ -113,7 +113,7 @@ export function RecipeList({ recipes, onDeleteRecipe, onEditRecipe, onToggleFavo
                 </div>
               </div>
             </div>
-            <div className="mt-3 flex justify-end gap-1 border-t border-border pt-2">
+            <div className="mt-3 flex justify-end gap-2 border-t border-border pt-2">
               <Actions recipe={recipe} />
             </div>
           </div>
