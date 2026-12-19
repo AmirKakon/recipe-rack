@@ -29,8 +29,8 @@ Severity: **High** = clipped/blocking or every-screen friction;
 | # | Sev | Screen | Issue | Evidence | Fix size |
 |---|-----|--------|-------|----------|----------|
 | 1 ✅ merged PR #31 | High | Home empty state | CTA row `flex gap-4` with two `size="lg"` (h-11, px-8) `whitespace-nowrap` buttons cannot fit 360–430px; both clipped at screen edges (Amir's screenshot). Card also has no horizontal padding, so text touches edges. | `src/app/HomePageClient.tsx:488-500`, `src/components/ui/button.tsx` (lg px-8, nowrap) | S |
-| 2 🔧 fix PR open | High | Home empty state / household context | Empty rack gives no hint which household is active or that switching exists — solo-household users think recipes vanished. Active household is only inside the avatar dropdown. | `HomePageClient.tsx:488-500`; `src/components/layout/AuthButton.tsx:104-130` | M |
-| 3 | High | Header (home) | Sticky header stacks title + 4 full-width `size="lg"` buttons vertically on mobile and stays pinned (`sticky top-0`): roughly 300px of a ~700px viewport permanently consumed while scrolling the list. | `src/components/layout/Header.tsx:14-48` | M |
+| 2 ✅ merged PR #32 | High | Home empty state / household context | Empty rack gives no hint which household is active or that switching exists — solo-household users think recipes vanished. Active household is only inside the avatar dropdown. | `HomePageClient.tsx:488-500`; `src/components/layout/AuthButton.tsx:104-130` | M |
+| 3 🔧 fix PR open | High | Header (home) | Sticky header stacks title + 4 full-width `size="lg"` buttons vertically on mobile and stays pinned (`sticky top-0`): roughly 300px of a ~700px viewport permanently consumed while scrolling the list. | `src/components/layout/Header.tsx:14-48` | M |
 | 4 ✅ merged PR #31 | High | All dialogs | `DialogContent` is `w-full max-w-lg` with no side margin — flush to both screen edges on phones; close button is a 16px icon with no padding (tiny target, overlaps long titles). | `src/components/ui/dialog.tsx` DialogContent | S |
 | 5 | High | Dialogs with forms | `max-h-[90vh]` + centered positioning: `vh` ignores mobile browser chrome/keyboard, so form footers (Save) can sit under the keyboard or off-screen; no `dvh`, no sticky footer. Scan dialog has no max-height at all. | `RecipeForm.tsx:580,984`; `HomePageClient.tsx:539`; `ShoppingListDialog.tsx:177`; swap/pantry/translate dialogs | M |
 | 6 | High | Add/edit form | Ingredient name/quantity inputs are `text-sm` (14px) → iOS Safari auto-zooms on focus and doesn't zoom back. Same for scan URL/TikTok inputs (`text-sm`). Main fields correctly use `text-base`. | `RecipeForm.tsx:853,866,1008,1051,1065` | S |
@@ -74,9 +74,11 @@ Severity: **High** = clipped/blocking or every-screen friction;
 2. **Household context visibility** (2, 22): active-household
    indicator in header (or under title), empty-state guidance
    with switch/join actions.
-3. **Header compaction** (3): 2×2 action grid or icon+label row
-   on mobile, sticky only the title bar (actions scroll away)
-   or shrink on scroll. Needs Amir's preference — biggest UX call.
+3. **Header compaction** (3) — **fix PR opened 2026-12-19**,
+   option A chosen by Amir: 2×2 action grid with full labels on
+   mobile that scrolls away; only the title bar (title +
+   household + avatar) stays sticky. Desktop row unchanged.
+   Awaiting merge + real-device verification.
 4. **Tap-target pass** (8, 9, 11, 14, 10-stars): bump icon/sm
    targets on mobile (min-h/min-w utilities or size variants),
    list actions 44px with spacing, badge padding.
