@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -37,6 +36,8 @@ import { CookingPot, ServerCrash, Search, Lightbulb, Loader2, RefreshCw, Star, S
 import type { SuggestRecipeBasedOnInputOutput, SuggestedRecipeItem } from '@/ai/flows/suggest-recipe-based-on-input-flow';
 import { suggestRecipeBasedOnInput } from '@/ai/flows/suggest-recipe-based-on-input-flow';
 import { Badge } from '@/components/ui/badge';
+import { useAuth } from '@/components/providers/AuthProvider';
+import Link from 'next/link';
 
 const NO_RECIPES: Recipe[] = [];
 const SHOW_FILTERS_KEY = 'recipe-rack:show-filters';
@@ -49,6 +50,9 @@ export default function HomePageClient() {
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [recipePendingDelete, setRecipePendingDelete] = useState<Recipe | null>(null);
   const { toast } = useToast();
+  const { households, activeHouseholdId, setActiveHousehold } = useAuth();
+  const activeHousehold = households.find((h) => h.id === activeHouseholdId) ?? households[0];
+  const otherHouseholds = households.filter((h) => h.id !== activeHousehold?.id);
   const [hasMounted, setHasMounted] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -474,12 +478,39 @@ export default function HomePageClient() {
           </div>
         )}
         {!isPending && !errorLoading && recipes.length === 0 && !searchTerm && (
-          <div className="flex flex-col items-center justify-center text-center py-20 bg-card rounded-lg shadow-md">
+          <div className="flex flex-col items-center justify-center text-center px-4 py-12 sm:px-6 sm:py-20 bg-card rounded-lg shadow-md">
             <CookingPot size={64} className="text-primary mb-6" strokeWidth={1.5} />
             <h2 className="text-3xl font-semibold text-foreground mb-3">Your Recipe Rack is Empty!</h2>
+            {activeHousehold ? (
+              <p className="text-base text-muted-foreground mb-2 max-w-md">
+                You&apos;re viewing <span dir="auto" className="font-medium text-foreground">{activeHousehold.name}</span>.
+                {otherHouseholds.length > 0
+                  ? ' Your recipes may be in another household — switch below.'
+                  : ''}
+              </p>
+            ) : null}
             <p className="text-lg text-muted-foreground mb-8 max-w-md">
               Ready to fill it with deliciousness? Click "Add Recipe" or "Suggest Recipe" to get started.
             </p>
+            {otherHouseholds.length > 0 ? (
+              <div className="mb-4 flex w-full max-w-sm flex-col gap-2">
+                {otherHouseholds.map((household) => (
+                  <Button
+                    key={household.id}
+                    variant="outline"
+                    size="lg"
+                    className="min-h-[44px] w-full whitespace-normal"
+                    onClick={() => setActiveHousehold(household.id)}
+                  >
+                    Switch to <span dir="auto" className="break-words">{household.name}</span>
+                  </Button>
+                ))}
+              </div>
+            ) : activeHousehold ? (
+              <Button asChild variant="outline" size="lg" className="mb-4 min-h-[44px] w-full max-w-sm whitespace-normal sm:w-auto">
+                <Link href="/household">Invite or join a household</Link>
+              </Button>
+            ) : null}
             <div className="flex w-full max-w-sm flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center sm:gap-4">
                 <Button onClick={handleOpenAddForm} size="lg" className="w-full whitespace-normal sm:w-auto">
                 Let's Cook Up Something!
