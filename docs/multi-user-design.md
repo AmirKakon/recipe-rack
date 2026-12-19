@@ -679,7 +679,11 @@ Rules for every sub-step below:
   reachable and rollback is at hand. **Flip PR opened 2026-12-18**
   (`chore/enable-auth-required`, `AUTH_REQUIRED=true`): enforcement
   takes effect only when Amir merges it and the functions redeploy
-  completes; until then the flag remains OFF live.
+  completes; until then the flag remains OFF live. **Flip done
+  2026-12-18:** Amir merged PR #26 (`58f4161`); verified live ~16:00
+  IST — `authRequired:true`, anonymous recipes/meal-plan API 401,
+  anonymous MCP `tools/call` 401 (discovery open), web shells 200
+  with sign-in gate signed-out.
 
 **1.9 Hardening + cleanup** `[both]` ⚠️ contains the irreversible step
 - Changes, in order, each verified before the next: (a) deny-all
@@ -697,6 +701,25 @@ Rules for every sub-step below:
   doc taken immediately before deletion.
 - Done when: rules deny-all, dual-read gone, legacy doc deleted.
   **Phase 1 complete: data is private, family unaffected.**
+- Status (2026-12-19): (a)+(b) code ready in the 1.9(a)+(b) PR —
+  `firestore.rules` deny-all for clients (no client Firestore SDK in
+  `src/`; Admin SDK bypasses rules, service layer enforces auth +
+  scoping) and split CORS in `functions/cors-config.js` (`/api/*`
+  allowlisted to the App Hosting + firebaseapp/web.app origins and
+  localhost dev; `/mcp` permissive per §8; no-Origin non-browser
+  clients unaffected). Merging deploys the CORS change with functions
+  (auto-deploy) but **not** the rules: rules deploy is a separate,
+  explicit step after merge + Amir's approval —
+  `firebase deploy --only firestore:rules --project recipe-rack-ighp8`
+  from Cloud Shell, then verify a direct client Firestore read is
+  denied and the app is unaffected. Rollback: revert PR (CORS) /
+  redeploy previous rules from git history. No `storage.rules` exists
+  and none is added here: image upload is base64 → API → Admin SDK,
+  no client Storage access; adding storage rules is a flagged
+  follow-up, not bundled blindly. (c) dual-read removal and (d)
+  legacy `mealPlans/default` deletion remain gated: ≥2 weeks
+  post-enforcement quiet period + export, revisit at the Jan 3
+  check-in, deletion only with Amir's explicit approval.
 
 ### Phase 2 — MCP tokens, in 7 sub-steps
 
@@ -1041,8 +1064,9 @@ only; desktop must not regress. Rough sub-steps are listed in the
 
 ## 13. Status as of 2026-12-17 evening — continue here
 
-(Updated 2026-12-18: 1.6 applied/verified, 1.7 live, 1.8 code-ready
-flag-off — see the dated status notes in §11 and Next steps below.)
+(Updated 2026-12-19: 1.6 applied/verified, 1.7 live, 1.8 enforcement
+flipped on and verified live 2026-12-18, 1.9(a)+(b) code-ready —
+see the dated status notes in §11 and Next steps below.)
 
 Written at end of day 2026-12-17 so work can resume (2026-12-18) without
 context loss. Master at that point: PR #21 merged (`977b354`).
@@ -1123,15 +1147,17 @@ all recipes visible to everyone. That changes only at 1.7/1.8.
 2. ✅ **1.7 Household scoping with dual-read** (+ household switcher UI) —
    merged PR #24 (`115be74`) and live 2026-12-18: anonymous unchanged
    (92), composite index deployed/building (see §11 step 1.7 status).
-3. **1.8 Enforcement** — code merged 2026-12-18 (PR #25, `1b126db`),
-   verified live flag OFF (`authRequired:false`, anonymous unchanged);
-   gates satisfied (1.5 onboarding confirmed + 1.7 live). Flip PR
-   `chore/enable-auth-required` opened 2026-12-18 — enforcement starts
-   when Amir merges it + functions redeploy; rollback is flipping back
-   to `false` the same way. Note the pre-weekend/Zurich (Dec 20) soak
-   risk in §11.
-4. **1.9 Hardening** — deny-all rules, CORS, remove dual-read, delete
-   `mealPlans/default` last after a quiet period + export.
+3. ✅ **1.8 Enforcement** — code merged 2026-12-18 (PR #25, `1b126db`),
+   flip merged same day (PR #26, `58f4161`), verified live ~16:00 IST:
+   `authRequired:true`, anonymous API + MCP tool calls 401, discovery
+   open, signed-out web gate. Rollback is flipping `AUTH_REQUIRED`
+   back to `false` in `functions/.env` and merging.
+4. **1.9 Hardening** — (a) deny-all rules + (b) CORS tightening code
+   ready 2026-12-19 (1.9(a)+(b) PR); rules deploy after merge only
+   with Amir's explicit approval (Cloud Shell command in §11). (c)
+   remove dual-read and (d) delete `mealPlans/default` stay gated
+   until the ≥2-week post-enforcement quiet period + export
+   (Jan 3 check-in).
 
 Open §9 decisions (none block 1.6): §9.4 favorites/ratings/notes
 household-shared vs per-user; §9.5 household-shared AI key vs per-user
