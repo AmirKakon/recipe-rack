@@ -577,7 +577,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => { if (!open) { handleCloseMainDialog(); } }}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto p-6 rounded-lg shadow-xl">
+        <DialogContent className="sm:max-w-2xl p-6 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-2xl font-semibold">
               {recipeToEdit ? 'Edit Recipe' : 'Add New Recipe'}

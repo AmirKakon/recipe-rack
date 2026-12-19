@@ -450,7 +450,7 @@ export default function HomePageClient() {
           </div>
         )}
         {errorLoading && (
-          <div className="flex flex-col items-center justify-center text-center py-20 bg-card rounded-lg shadow-md">
+          <div className="flex flex-col items-center justify-center text-center px-4 py-12 sm:px-6 sm:py-20 bg-card rounded-lg shadow-md">
             <ServerCrash size={64} className="text-destructive mb-6" strokeWidth={1.5} />
             <h2 className="text-3xl font-semibold text-destructive mb-3">Oops! Something went wrong.</h2>
             <p className="text-lg text-muted-foreground mb-8 max-w-md">
@@ -480,11 +480,11 @@ export default function HomePageClient() {
             <p className="text-lg text-muted-foreground mb-8 max-w-md">
               Ready to fill it with deliciousness? Click "Add Recipe" or "Suggest Recipe" to get started.
             </p>
-            <div className="flex gap-4">
-                <Button onClick={handleOpenAddForm} size="lg">
+            <div className="flex w-full max-w-sm flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center sm:gap-4">
+                <Button onClick={handleOpenAddForm} size="lg" className="w-full whitespace-normal sm:w-auto">
                 Let's Cook Up Something!
                 </Button>
-                 <Button onClick={handleOpenSuggestionDialog} size="lg" variant="yellow">
+                 <Button onClick={handleOpenSuggestionDialog} size="lg" variant="yellow" className="w-full whitespace-normal sm:w-auto">
                   <Lightbulb className="mr-2 h-5 w-5" /> Get a Suggestion
                 </Button>
             </div>
@@ -536,7 +536,7 @@ export default function HomePageClient() {
       </AlertDialog>
 
       <Dialog open={isSuggestionDialogOpen} onOpenChange={setIsSuggestionDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="text-2xl font-semibold">Get Recipe Suggestions</DialogTitle>
             <DialogDescription>

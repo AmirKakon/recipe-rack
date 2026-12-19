@@ -174,7 +174,7 @@ export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelecte
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-2xl font-semibold">Shopping List</DialogTitle>
           <DialogDescription>

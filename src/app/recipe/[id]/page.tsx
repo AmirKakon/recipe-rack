@@ -52,12 +52,12 @@ export default function RecipeDetailPage() {
         <p className="text-lg text-muted-foreground mb-8 max-w-md">
           {notFound ? 'This recipe does not exist or was deleted.' : error?.message}
         </p>
-        <div className="flex space-x-4">
-          <Button onClick={() => router.push('/')} variant="outline" size="lg">
+        <div className="flex w-full max-w-sm flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center sm:gap-4">
+          <Button onClick={() => router.push('/')} variant="outline" size="lg" className="w-full whitespace-normal sm:w-auto">
             <Home className="mr-2 h-5 w-5" /> Go Home
           </Button>
           {!notFound && (
-            <Button onClick={() => refetch()} size="lg" disabled={isRefetching}>
+            <Button onClick={() => refetch()} size="lg" disabled={isRefetching} className="w-full whitespace-normal sm:w-auto">
               Try Again
             </Button>
           )}
