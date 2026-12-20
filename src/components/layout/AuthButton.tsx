@@ -33,7 +33,7 @@ export function AuthButton() {
         variant="outline"
         disabled
         aria-label="Checking sign-in status"
-        className="h-10 min-h-[40px] px-3"
+        className="h-11 min-h-[44px] px-3 sm:h-10 sm:min-h-[40px]"
       >
         <LogIn className="mr-2 h-5 w-5" />
         Sign in
@@ -46,7 +46,7 @@ export function AuthButton() {
       <Button
         variant="outline"
         disabled={busy}
-        className="h-10 min-h-[40px] px-3"
+        className="h-11 min-h-[44px] px-3 sm:h-10 sm:min-h-[40px]"
         onClick={async () => {
           setBusy(true);
           try {
@@ -80,14 +80,14 @@ export function AuthButton() {
   const activeHousehold = households.find((h) => h.id === activeHouseholdId) ?? households[0];
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2">
       {activeHousehold ? (
         <span
           className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
           title={`Active household: ${activeHousehold.name}`}
         >
-          <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span dir="auto" className="max-w-[6.5rem] truncate sm:max-w-[10rem]">
+          <Users className="hidden h-4 w-4 shrink-0 min-[420px]:block" aria-hidden="true" />
+          <span dir="auto" className="max-w-[3.5rem] truncate min-[420px]:max-w-[6.5rem] sm:max-w-[10rem]">
             {activeHousehold.name}
           </span>
         </span>
