@@ -153,7 +153,7 @@ export default function HouseholdPage() {
                     <button
                       type="button"
                       aria-label="Copy household ID"
-                      className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded hover:bg-muted sm:h-6 sm:w-6"
                       onClick={async () => {
                         await navigator.clipboard.writeText(household.id);
                         toast({ title: 'Household ID copied' });
@@ -168,7 +168,7 @@ export default function HouseholdPage() {
                       <button
                         type="button"
                         aria-label="Copy your user ID"
-                        className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded hover:bg-muted sm:h-6 sm:w-6"
                         onClick={async () => {
                           await navigator.clipboard.writeText(user.uid);
                           toast({ title: 'User ID copied' });
@@ -184,6 +184,7 @@ export default function HouseholdPage() {
                 {isOwner ? (
                   <div className="flex gap-2">
                     <Input
+                      className="min-w-0 flex-1"
                       aria-label="Household name"
                       value={names[household.id] ?? household.name}
                       onChange={(e) =>
@@ -309,9 +310,10 @@ export default function HouseholdPage() {
                         Google and join as editors.
                       </p>
                     )}
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         variant="outline"
+                        className="flex-1 sm:flex-none"
                         disabled={busy !== null}
                         onClick={() =>
                           run(`invite-${household.id}`, async () => {
@@ -340,6 +342,7 @@ export default function HouseholdPage() {
                       {invite || freshLink ? (
                         <Button
                           variant="ghost"
+                          className="flex-1 sm:flex-none"
                           disabled={busy !== null}
                           onClick={() =>
                             run(`revoke-${household.id}`, async () => {

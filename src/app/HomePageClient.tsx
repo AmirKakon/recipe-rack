@@ -387,7 +387,7 @@ export default function HomePageClient() {
                     <Badge
                       key={tag}
                       variant={selectedCuisine === tag ? 'default' : 'secondary'}
-                      className="cursor-pointer"
+                      className="min-h-11 cursor-pointer px-3.5 py-2.5 sm:min-h-0 sm:px-2.5 sm:py-0.5"
                       onClick={() => handleToggleCuisineFilter(tag)}
                     >
                       {tag}
@@ -417,7 +417,7 @@ export default function HomePageClient() {
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-muted-foreground">Sort:</span>
                   <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
-                    <SelectTrigger className="w-44 h-9 text-sm">
+                    <SelectTrigger className="h-11 w-44 text-sm sm:h-9">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
