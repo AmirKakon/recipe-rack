@@ -1110,6 +1110,12 @@ optional `X-Household-Id` header selection, see §9). 2.3 — accept
 PATs on MCP + REST scoped surfaces with read/write scope enforcement
 on calls (tool-list filtering stays 2.4) — in progress.)
 
+(Updated 2026-12-20: 2.3 merged (PR #42) and live the same day —
+PATs authenticate on the scoped surfaces, read-scope write attempts
+rejected 403. 2.4 — scope-based MCP tool-list filtering (read PAT
+sees only read tools; anonymous/invalid-token discovery list stays
+full per §4) — in progress.)
+
 Written at end of day 2026-12-17 so work can resume (2026-12-18) without
 context loss. Master at that point: PR #21 merged (`977b354`).
 

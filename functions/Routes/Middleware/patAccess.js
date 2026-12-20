@@ -14,11 +14,14 @@
 // X-Household-Id header (MCP clients set it next to Authorization).
 // Membership is validated by the scope resolver; non-member -> 404.
 //
-// Scope enforcement is on calls from day one (tool-LIST filtering is
-// step 2.4): a read-scope PAT cannot invoke write operations. The
-// read/write classification lives here, in one explicit table, so adding
-// a tool or route without classifying it fails closed (unknown MCP
-// tools/methods and unknown scoped REST routes require `write`).
+// Scope enforcement is on calls from day one: a read-scope PAT cannot
+// invoke write operations. Step 2.4 adds tool-LIST filtering on top
+// (visibleMcpToolNames below): write tools are not even registered for
+// a read-scope PAT, so its tools/list shows only what it may call.
+// The read/write classification lives here, in one explicit table, so
+// adding a tool or route without classifying it fails closed (unknown
+// MCP tools/methods and unknown scoped REST routes require `write`,
+// and an unclassified tool is hidden from every PAT's list).
 const { TOKEN_PREFIX, hasScope } = require("../Services/ApiTokens");
 
 // Surfaces where household scoping (and therefore PATs) apply. Kept in
@@ -66,8 +69,9 @@ const REST_ACCESS = Object.freeze([
 ]);
 
 // MCP methods that reveal no data (discovery; mirrors householdScope's
-// anonymous-under-enforcement set) need no scope at all in this step —
-// tools/list filtering per scope is step 2.4.
+// anonymous-under-enforcement set) need no scope at all. Step 2.4
+// filters the tools/list RESULT per identity (below); the method
+// itself stays anonymous-reachable for setup guidance (§4).
 const MCP_NO_SCOPE_METHODS = new Set([
   "initialize",
   "ping",
@@ -110,6 +114,25 @@ const requiredScopeForMcpBody = (body) => {
     }
   }
   return required;
+};
+
+// Step 2.4: which MCP tools an identity may SEE in tools/list, keyed
+// strictly on the classification table above — no second list.
+// - PAT identity: exactly the tools whose required access its scopes
+//   satisfy (read PAT -> the 4 read tools; write PAT -> all 11, since
+//   write implies read). A tool missing from the table is hidden from
+//   every PAT (fail closed, same as call enforcement).
+// - Anything else (anonymous, invalid/expired PAT treated as
+//   anonymous upstream, ID-token session): null = no filtering, all
+//   tools listed. Anonymous listing is deliberate (§4 discovery /
+//   setup guidance); tool CALLS still 401 without valid auth, and an
+//   invalid PAT gets the anonymous list, never a filtered one that
+//   would imply the token works.
+const visibleMcpToolNames = (user) => {
+  if (!user || user.authType !== "pat") return null;
+  return Object.entries(MCP_TOOL_ACCESS)
+    .filter(([, access]) => hasScope(user.scopes, access))
+    .map(([name]) => name);
 };
 
 const requiredScope = ({ method, path, body } = {}) => {
@@ -188,6 +211,7 @@ module.exports = {
   isMcpPath,
   MCP_TOOL_ACCESS,
   REST_ACCESS,
+  visibleMcpToolNames,
   requiredScope,
   requiredScopeForMcpBody,
   bearerToken,

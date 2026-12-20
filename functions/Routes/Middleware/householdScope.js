@@ -30,7 +30,8 @@
 // these scoped surfaces only (see patAccess.js). A PAT resolves to its
 // owner's default household, or another member household via the
 // X-Household-Id header (§9.7). Read-scope PATs are rejected from write
-// operations (403 INSUFFICIENT_SCOPE; tool-list filtering is 2.4).
+// operations (403 INSUFFICIENT_SCOPE; step 2.4 also hides write
+// tools from a read PAT's tools/list — see patAccess.js).
 // PATs never bootstrap a household and never fall back to legacy
 // unscoped behavior, in either flag state: no resolved household ->
 // 403 NO_HOUSEHOLD, resolver error -> fail-closed 500.
@@ -187,8 +188,8 @@ const createHouseholdScopeMiddleware = ({
           "Your account is not a member of any household yet."
         );
       }
-      // Scope enforcement on calls, from day one (2.4 filters the tool
-      // list; discovery needs no scope and is unchanged here).
+      // Scope enforcement on calls, from day one (2.4 filters the
+      // tool list to match; discovery needs no scope here).
       const required = requiredScope({ method: req.method, path, body: req.body });
       if (required && !hasScope(user.scopes, required)) {
         return reject(
