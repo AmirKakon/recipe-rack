@@ -4,6 +4,7 @@ const path = require("path");
 const { app, logger } = require("../../../setup");
 const RecipeService = require("../../Services/Recipes");
 const MealPlanService = require("../../Services/MealPlan");
+const { visibleMcpToolNames } = require("../../Middleware/patAccess");
 
 // --- Tag normalization (kept in sync with the web app's src/lib/tags.ts) ---
 const SMALL_WORDS = new Set(["and", "or", "of", "the", "with", "in", "a", "an", "to", "for", "on"]);
@@ -76,7 +77,16 @@ const loadRecipeCardHtml = () => {
   return recipeCardHtml;
 };
 
-function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOURCE_MIME_TYPE }, scope = null) {
+// `user` is the resolved identity from the auth middleware (step 2.4):
+// a read-scope PAT gets a server with only the read tools registered,
+// so its tools/list matches what it may call. Anonymous/invalid-token
+// and ID-token requests register everything (discovery stays open per
+// design §4; calls are gated in householdScope). The single UI
+// resource is read-only and stays registered for everyone — read
+// tools' cards need it.
+function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOURCE_MIME_TYPE }, scope = null, user = null) {
+  const visibleTools = visibleMcpToolNames(user);
+  const visible = visibleTools === null ? null : new Set(visibleTools);
   const server = new McpServer({ name: "recipe-rack", version: "1.0.0" });
   const ingredient = z.object({ name: z.string(), quantity: z.string().default("") });
   const nutrition = z.object({
@@ -141,8 +151,14 @@ function buildServer({ McpServer, z, registerAppTool, registerAppResource, RESOU
   const planEntryId = z.string().describe("Entry id from get_meal_plan, e.g. 2026-12-03_dinner_<recipeId>.");
 
   // Every tool renders in the same UI page; the page dispatches on structuredContent.kind.
-  const registerUiTool = (name, config, handler) =>
+  // Step 2.4: tools outside the identity's visible set are not
+  // registered at all (read-scope PAT). Call enforcement in
+  // householdScope still rejects such calls with 403 before they
+  // reach this server, so hiding is presentation, not the guard.
+  const registerUiTool = (name, config, handler) => {
+    if (visible && !visible.has(name)) return;
     registerAppTool(server, name, { ...config, _meta: { ui: { resourceUri: RECIPE_CARD_URI } } }, handler);
+  };
 
   registerAppResource(
     server,
@@ -374,7 +390,7 @@ app.post("/mcp", async (req, res) => {
   try {
     const sdk = await loadSdk();
     const { StreamableHTTPServerTransport } = sdk;
-    const server = buildServer(sdk, req.scope || null);
+    const server = buildServer(sdk, req.scope || null, req.user || null);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
       try {
@@ -400,4 +416,5 @@ const methodNotAllowed = (req, res) =>
 app.get("/mcp", methodNotAllowed);
 app.delete("/mcp", methodNotAllowed);
 
-module.exports = { app };
+// buildServer/loadSdk exported for the mocked tool-list tests (2.4).
+module.exports = { app, buildServer, loadSdk };

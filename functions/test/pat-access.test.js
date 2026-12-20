@@ -1,5 +1,6 @@
-// Mocked tests for Phase 2 step 2.3: PAT acceptance on MCP + REST with
-// scope enforcement on calls. No production writes, no Firebase: ID-token
+// Mocked tests for Phase 2 step 2.3 (PAT acceptance on MCP + REST with
+// scope enforcement on calls) and step 2.4 (scope-based tool-list
+// filtering, at the end). No production writes, no Firebase: ID-token
 // verification is stubbed, Firestore is an in-memory fake, and tokens are
 // minted through the real ApiTokens service against the fake.
 const { test } = require("node:test");
@@ -17,8 +18,10 @@ const {
 const {
   MCP_TOOL_ACCESS,
   REST_ACCESS,
+  visibleMcpToolNames,
   requiredScope,
 } = require("../Routes/Middleware/patAccess");
+const { buildServer, loadSdk } = require("../Routes/Controllers/Mcp");
 const {
   createApiTokenHandlers,
 } = require("../Routes/Controllers/ApiTokens/handlers");
@@ -438,4 +441,105 @@ test("householdScope alone (observation disabled) still resolves PATs", async ()
   });
   assert.equal(denied.status, 403);
   assert.equal(denied.body.code, "INSUFFICIENT_SCOPE");
+});
+
+// --- Step 2.4: scope-based MCP tool-list filtering ---
+
+const ALL_TOOLS = Object.keys(MCP_TOOL_ACCESS).sort();
+const READ_TOOLS = ["get_meal_plan", "get_recipe", "list_recipes", "search_recipes"];
+
+// Real tools/list against a server built exactly as the /mcp route
+// builds it for this identity (in-memory transport, no network, tool
+// handlers never invoked).
+const listToolNames = async (user) => {
+  const sdk = await loadSdk();
+  const server = buildServer(sdk, { uid: "uid-amir", householdId: "hh-solo" }, user);
+  const [{ Client }, { InMemoryTransport }] = await Promise.all([
+    import("@modelcontextprotocol/sdk/client/index.js"),
+    import("@modelcontextprotocol/sdk/inMemory.js"),
+  ]);
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "tool-list-test", version: "0.0.0" });
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  try {
+    const { tools } = await client.listTools();
+    return tools.map((t) => t.name).sort();
+  } finally {
+    await client.close();
+    await server.close();
+  }
+};
+
+const toolsListReq = (headers = {}) => ({
+  method: "POST", path: "/mcp", headers,
+  body: { jsonrpc: "2.0", id: 1, method: "tools/list" },
+});
+
+test("2.4 visibleMcpToolNames keys strictly on the classification table", () => {
+  assert.equal(visibleMcpToolNames(null), null); // anonymous: unfiltered
+  assert.equal(visibleMcpToolNames({ authType: "id-token", scopes: null }), null);
+  assert.deepEqual(
+    visibleMcpToolNames({ authType: "pat", scopes: ["read"] }).sort(), READ_TOOLS);
+  assert.deepEqual(
+    visibleMcpToolNames({ authType: "pat", scopes: ["write"] }).sort(), ALL_TOOLS);
+  assert.deepEqual(
+    visibleMcpToolNames({ authType: "pat", scopes: ["read", "write"] }).sort(), ALL_TOOLS);
+  assert.deepEqual(visibleMcpToolNames({ authType: "pat", scopes: [] }), []);
+});
+
+test("2.4 tools/list per identity: read PAT sees read tools only, others see all", async () => {
+  const { chain, read, write, revoked, expired } = await setup();
+  const mw = chain();
+
+  // Anonymous discovery: reachable, full list (setup guidance, §4).
+  const anon = await run(mw, toolsListReq());
+  assert.equal(anon.nexted, true);
+  assert.deepEqual(await listToolNames(anon.user || null), ALL_TOOLS);
+
+  // Invalid/expired/revoked PAT == anonymous for listing (never a
+  // filtered list implying the token works); calls still 401.
+  for (const bad of [revoked, expired]) {
+    const res = await run(mw, toolsListReq(bearer(bad.token)));
+    assert.equal(res.nexted, true);
+    assert.equal(res.user, undefined);
+    assert.deepEqual(await listToolNames(res.user || null), ALL_TOOLS);
+    const call = await run(mw, { ...mcpCall("list_recipes"), headers: bearer(bad.token) });
+    assert.equal(call.status, 401);
+  }
+  const unknown = await run(mw, toolsListReq(bearer("rr_pat_unknownunknownunknownunknownunknown000")));
+  assert.equal(unknown.nexted, true);
+  assert.deepEqual(await listToolNames(unknown.user || null), ALL_TOOLS);
+
+  // Read PAT: exactly the 4 read tools; write CALL still 403 (2.3).
+  const readList = await run(mw, toolsListReq(bearer(read.token)));
+  assert.equal(readList.nexted, true);
+  assert.equal(readList.user.authType, "pat");
+  assert.deepEqual(await listToolNames(readList.user), READ_TOOLS);
+  const readWriteCall = await run(mw, { ...mcpCall("create_recipe"), headers: bearer(read.token) });
+  assert.equal(readWriteCall.status, 403);
+  assert.equal(readWriteCall.body.error.code, -32003);
+
+  // Write PAT: all 11 (no over-filtering).
+  const writeList = await run(mw, toolsListReq(bearer(write.token)));
+  assert.equal(writeList.nexted, true);
+  assert.deepEqual(await listToolNames(writeList.user), ALL_TOOLS);
+
+  // ID-token session: all 11, unchanged.
+  const memberList = await run(mw, toolsListReq({ authorization: "Bearer user-amir" }));
+  assert.equal(memberList.nexted, true);
+  assert.equal(memberList.user.authType, "id-token");
+  assert.deepEqual(await listToolNames(memberList.user), ALL_TOOLS);
+});
+
+test("2.4 discovery methods stay anonymous-reachable under enforcement", async () => {
+  const { chain } = await setup();
+  const mw = chain();
+  for (const method of ["initialize", "tools/list", "resources/list", "prompts/list", "ping"]) {
+    const res = await run(mw, {
+      method: "POST", path: "/mcp",
+      body: { jsonrpc: "2.0", id: 1, method },
+    });
+    assert.equal(res.nexted, true, `${method} should stay anonymous-reachable`);
+  }
 });
