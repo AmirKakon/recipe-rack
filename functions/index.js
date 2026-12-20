@@ -23,6 +23,9 @@ require("./Routes/Controllers/Recipes");
 require("./Routes/Controllers/MealPlan");
 require("./Routes/Controllers/Users");
 require("./Routes/Controllers/Households");
+// Phase 2 step 2.2: PAT management endpoints (ID-token session only;
+// tokens are not accepted as credentials until step 2.3).
+require("./Routes/Controllers/ApiTokens");
 require("./Routes/Controllers/Mcp");
 
 // Export the main app
