@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -37,6 +36,8 @@ import { CookingPot, ServerCrash, Search, Lightbulb, Loader2, RefreshCw, Star, S
 import type { SuggestRecipeBasedOnInputOutput, SuggestedRecipeItem } from '@/ai/flows/suggest-recipe-based-on-input-flow';
 import { suggestRecipeBasedOnInput } from '@/ai/flows/suggest-recipe-based-on-input-flow';
 import { Badge } from '@/components/ui/badge';
+import { useAuth } from '@/components/providers/AuthProvider';
+import Link from 'next/link';
 
 const NO_RECIPES: Recipe[] = [];
 const SHOW_FILTERS_KEY = 'recipe-rack:show-filters';
@@ -49,6 +50,9 @@ export default function HomePageClient() {
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [recipePendingDelete, setRecipePendingDelete] = useState<Recipe | null>(null);
   const { toast } = useToast();
+  const { households, activeHouseholdId, setActiveHousehold } = useAuth();
+  const activeHousehold = households.find((h) => h.id === activeHouseholdId) ?? households[0];
+  const otherHouseholds = households.filter((h) => h.id !== activeHousehold?.id);
   const [hasMounted, setHasMounted] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -317,7 +321,7 @@ export default function HomePageClient() {
   const currentYear = useMemo(() => (hasMounted ? new Date().getFullYear().toString() : '...'), [hasMounted]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-dvh flex flex-col bg-background">
       <Header onAddRecipeClick={handleOpenAddForm} onSuggestRecipeClick={handleOpenSuggestionDialog} onShoppingListClick={() => setIsShoppingListOpen(true)} />
       <main className="flex-grow container mx-auto px-4 py-8">
         <HolidayBanner onGetIdeas={handleHolidaySuggest} />
@@ -383,7 +387,7 @@ export default function HomePageClient() {
                     <Badge
                       key={tag}
                       variant={selectedCuisine === tag ? 'default' : 'secondary'}
-                      className="cursor-pointer"
+                      className="min-h-11 cursor-pointer px-3.5 py-2.5 sm:min-h-0 sm:px-2.5 sm:py-0.5"
                       onClick={() => handleToggleCuisineFilter(tag)}
                     >
                       {tag}
@@ -413,7 +417,7 @@ export default function HomePageClient() {
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-muted-foreground">Sort:</span>
                   <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
-                    <SelectTrigger className="w-44 h-9 text-sm">
+                    <SelectTrigger className="h-11 w-44 sm:h-9">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -434,23 +438,31 @@ export default function HomePageClient() {
         </div>
 
         {isPending && !errorLoading && (
-           <div className="space-y-4 py-4">
+           <div className="space-y-3 py-4" aria-hidden="true">
             {[1, 2, 3, 4, 5].map(i => (
-              <div key={i} className="bg-card rounded-lg shadow-md p-4 animate-pulse">
-                <div className="h-6 bg-muted rounded w-full mb-2"></div>
-                <div className="flex justify-between items-center">
-                    <div className="h-5 bg-muted rounded w-1/4"></div>
-                    <div className="flex gap-2">
-                        <div className="h-8 w-16 bg-muted rounded"></div>
-                        <div className="h-8 w-16 bg-muted rounded"></div>
+              <div key={i} className="rounded-lg border bg-card p-4 shadow-sm animate-pulse">
+                <div className="flex items-start gap-3">
+                    <div className="h-10 w-10 shrink-0 rounded-md bg-muted"></div>
+                    <div className="min-w-0 flex-1">
+                        <div className="h-5 w-2/3 rounded bg-muted"></div>
+                        <div className="mt-2 h-4 w-1/3 rounded bg-muted"></div>
+                        <div className="mt-2 flex gap-1">
+                            <div className="h-6 w-16 rounded-full bg-muted"></div>
+                            <div className="h-6 w-16 rounded-full bg-muted"></div>
+                        </div>
                     </div>
+                </div>
+                <div className="mt-3 flex justify-end gap-2 border-t border-border pt-2">
+                    <div className="h-11 w-11 rounded-md bg-muted"></div>
+                    <div className="h-11 w-11 rounded-md bg-muted"></div>
+                    <div className="h-11 w-11 rounded-md bg-muted"></div>
                 </div>
               </div>
             ))}
           </div>
         )}
         {errorLoading && (
-          <div className="flex flex-col items-center justify-center text-center py-20 bg-card rounded-lg shadow-md">
+          <div className="flex flex-col items-center justify-center text-center px-4 py-12 sm:px-6 sm:py-20 bg-card rounded-lg shadow-md">
             <ServerCrash size={64} className="text-destructive mb-6" strokeWidth={1.5} />
             <h2 className="text-3xl font-semibold text-destructive mb-3">Oops! Something went wrong.</h2>
             <p className="text-lg text-muted-foreground mb-8 max-w-md">
@@ -474,17 +486,44 @@ export default function HomePageClient() {
           </div>
         )}
         {!isPending && !errorLoading && recipes.length === 0 && !searchTerm && (
-          <div className="flex flex-col items-center justify-center text-center py-20 bg-card rounded-lg shadow-md">
+          <div className="flex flex-col items-center justify-center text-center px-4 py-12 sm:px-6 sm:py-20 bg-card rounded-lg shadow-md">
             <CookingPot size={64} className="text-primary mb-6" strokeWidth={1.5} />
             <h2 className="text-3xl font-semibold text-foreground mb-3">Your Recipe Rack is Empty!</h2>
+            {activeHousehold ? (
+              <p className="text-base text-muted-foreground mb-2 max-w-md">
+                You&apos;re viewing <span dir="auto" className="font-medium text-foreground">{activeHousehold.name}</span>.
+                {otherHouseholds.length > 0
+                  ? ' Your recipes may be in another household — switch below.'
+                  : ''}
+              </p>
+            ) : null}
             <p className="text-lg text-muted-foreground mb-8 max-w-md">
               Ready to fill it with deliciousness? Click "Add Recipe" or "Suggest Recipe" to get started.
             </p>
-            <div className="flex gap-4">
-                <Button onClick={handleOpenAddForm} size="lg">
+            {otherHouseholds.length > 0 ? (
+              <div className="mb-4 flex w-full max-w-sm flex-col gap-2">
+                {otherHouseholds.map((household) => (
+                  <Button
+                    key={household.id}
+                    variant="outline"
+                    size="lg"
+                    className="min-h-[44px] w-full whitespace-normal"
+                    onClick={() => setActiveHousehold(household.id)}
+                  >
+                    Switch to <span dir="auto" className="break-words">{household.name}</span>
+                  </Button>
+                ))}
+              </div>
+            ) : activeHousehold ? (
+              <Button asChild variant="outline" size="lg" className="mb-4 min-h-[44px] w-full max-w-sm whitespace-normal sm:w-auto">
+                <Link href="/household">Invite or join a household</Link>
+              </Button>
+            ) : null}
+            <div className="flex w-full max-w-sm flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center sm:gap-4">
+                <Button onClick={handleOpenAddForm} size="lg" className="w-full whitespace-normal sm:w-auto">
                 Let's Cook Up Something!
                 </Button>
-                 <Button onClick={handleOpenSuggestionDialog} size="lg" variant="yellow">
+                 <Button onClick={handleOpenSuggestionDialog} size="lg" variant="yellow" className="w-full whitespace-normal sm:w-auto">
                   <Lightbulb className="mr-2 h-5 w-5" /> Get a Suggestion
                 </Button>
             </div>
@@ -536,7 +575,7 @@ export default function HomePageClient() {
       </AlertDialog>
 
       <Dialog open={isSuggestionDialogOpen} onOpenChange={setIsSuggestionDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="text-2xl font-semibold">Get Recipe Suggestions</DialogTitle>
             <DialogDescription>
@@ -567,7 +606,7 @@ export default function HomePageClient() {
                     {suggestionResult.suggestions.map((item, index) => (
                       <Card key={index} className="shadow-md">
                         <CardHeader>
-                          <RecipeSuggestionCardTitle className="text-xl">
+                          <RecipeSuggestionCardTitle dir="auto" className="break-words text-xl">
                             {item.type === 'existing' ? item.existingRecipe?.title : item.newRecipe?.title}
                           </RecipeSuggestionCardTitle>
                           <Badge variant={item.type === 'existing' ? 'secondary' : 'default'} className="w-fit">
@@ -575,7 +614,7 @@ export default function HomePageClient() {
                           </Badge>
                         </CardHeader>
                         <CardContent className="space-y-2">
-                          <p className="text-sm text-muted-foreground">{item.reasoning}</p>
+                          <p dir="auto" className="break-words text-sm text-muted-foreground">{item.reasoning}</p>
                           {item.type === 'new' && item.newRecipe && (
                             <div className="text-xs space-y-0.5">
                                 {item.newRecipe.cuisine && <p><strong>Cuisine:</strong> {item.newRecipe.cuisine}</p>}
@@ -593,7 +632,7 @@ export default function HomePageClient() {
                                 router.push(`/recipe/${item.existingRecipe?.id}`);
                                 setIsSuggestionDialogOpen(false);
                               }}
-                              className="mt-2"
+                              className="mt-2 w-full sm:w-auto"
                             >
                               View This Recipe
                             </Button>
@@ -602,7 +641,7 @@ export default function HomePageClient() {
                             <Button
                               size="sm"
                               onClick={() => handleAddSuggestedRecipeToForm(item)}
-                              className="mt-2"
+                              className="mt-2 w-full sm:w-auto"
                             >
                               Add this to My Rack
                             </Button>

@@ -174,7 +174,7 @@ export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelecte
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-2xl font-semibold">Shopping List</DialogTitle>
           <DialogDescription>
@@ -195,11 +195,11 @@ export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelecte
                 className="pl-9"
               />
             </div>
-            <div className="max-h-[45vh] overflow-y-auto rounded-md border divide-y">
+            <div className="rounded-md border divide-y">
               {filteredRecipes.map((r) => (
-                <label key={r.id} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-muted/50">
+                <label key={r.id} className="flex min-h-11 items-center gap-3 px-3 py-3 cursor-pointer hover:bg-muted/50 sm:min-h-0 sm:py-2">
                   <Checkbox checked={selectedIds.has(r.id)} onCheckedChange={() => toggleRecipe(r.id)} />
-                  <span className="text-sm">{r.title}</span>
+                  <span className="text-base sm:text-sm">{r.title}</span>
                 </label>
               ))}
               {filteredRecipes.length === 0 && (
@@ -208,7 +208,7 @@ export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelecte
             </div>
             <DialogFooter className="sm:justify-between">
               <span className="text-sm text-muted-foreground self-center">{selectedIds.size} selected</span>
-              <Button onClick={handleGenerate} disabled={isGenerating || selectedIds.size === 0}>
+              <Button className="w-full sm:w-auto" onClick={handleGenerate} disabled={isGenerating || selectedIds.size === 0}>
                 {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ListPlus className="mr-2 h-4 w-4" />}
                 {isGenerating ? 'Building…' : 'Build Shopping List'}
               </Button>
@@ -226,9 +226,9 @@ export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelecte
                       const isChecked = !!checked[key];
                       return (
                         <li key={key}>
-                          <label className="flex items-start gap-3 cursor-pointer">
+                          <label className="flex min-h-11 items-start gap-3 py-2 cursor-pointer sm:min-h-0 sm:py-0">
                             <Checkbox checked={isChecked} onCheckedChange={() => toggleChecked(key)} className="mt-1" />
-                            <span className={cn('text-sm', isChecked && 'line-through text-muted-foreground')}>
+                            <span className={cn('text-base sm:text-sm', isChecked && 'line-through text-muted-foreground')}>
                               <span className="font-medium text-foreground">{item.name}</span>
                               {item.quantity ? ` — ${item.quantity}` : ''}
                               {item.recipes?.length ? (
@@ -247,8 +247,8 @@ export function ShoppingListDialog({ recipes, open, onOpenChange, initialSelecte
               )}
             </div>
             <DialogFooter className="sm:justify-between gap-2">
-              <Button variant="outline" onClick={startNewList}>New list</Button>
-              <Button variant="secondary" onClick={handleCopy}>
+              <Button variant="outline" className="w-full sm:w-auto" onClick={startNewList}>New list</Button>
+              <Button variant="secondary" className="w-full sm:w-auto" onClick={handleCopy}>
                 <Copy className="mr-2 h-4 w-4" /> Copy
               </Button>
             </DialogFooter>

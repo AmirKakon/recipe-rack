@@ -31,7 +31,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
 
   if (gate === 'loading') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
+      <div className="flex min-h-dvh items-center justify-center bg-background text-foreground">
         <div className="p-8 text-center">
           <Loader2 className="mx-auto h-10 w-10 animate-spin text-primary" />
           <p className="mt-4 text-lg">Loading Recipe Rack…</p>
@@ -41,7 +41,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md items-center justify-center bg-background p-4">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md items-center justify-center bg-background p-4">
       <Card className="w-full">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -56,6 +56,7 @@ export function SignInGate({ children }: { children: ReactNode }) {
             to join an existing one.
           </p>
           <Button
+            className="min-h-11 w-full"
             disabled={!configured || busy}
             onClick={async () => {
               setBusy(true);

@@ -33,7 +33,7 @@ export function AuthButton() {
         variant="outline"
         disabled
         aria-label="Checking sign-in status"
-        className="h-10 min-h-[40px] px-3"
+        className="h-11 min-h-[44px] px-3 sm:h-10 sm:min-h-[40px]"
       >
         <LogIn className="mr-2 h-5 w-5" />
         Sign in
@@ -46,7 +46,7 @@ export function AuthButton() {
       <Button
         variant="outline"
         disabled={busy}
-        className="h-10 min-h-[40px] px-3"
+        className="h-11 min-h-[44px] px-3 sm:h-10 sm:min-h-[40px]"
         onClick={async () => {
           setBusy(true);
           try {
@@ -77,7 +77,21 @@ export function AuthButton() {
     .map((part) => part[0]?.toUpperCase())
     .join('');
 
+  const activeHousehold = households.find((h) => h.id === activeHouseholdId) ?? households[0];
+
   return (
+    <div className="flex min-w-0 items-center gap-2">
+      {activeHousehold ? (
+        <span
+          className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+          title={`Active household: ${activeHousehold.name}`}
+        >
+          <Users className="hidden h-4 w-4 shrink-0 min-[420px]:block" aria-hidden="true" />
+          <span dir="auto" className="max-w-[3.5rem] truncate min-[420px]:max-w-[6.5rem] sm:max-w-[10rem]">
+            {activeHousehold.name}
+          </span>
+        </span>
+      ) : null}
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
@@ -85,15 +99,15 @@ export function AuthButton() {
           disabled={busy}
           aria-label={`Account: ${name}`}
           title={name}
-          className="flex h-10 w-10 min-h-[40px] min-w-[40px] items-center justify-center rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
+          className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
         >
-          <Avatar className="h-10 w-10">
+          <Avatar className="h-11 w-11">
             {user.photoURL ? <AvatarImage src={user.photoURL} alt="" /> : null}
             <AvatarFallback>{initials || '?'}</AvatarFallback>
           </Avatar>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-[min(16rem,calc(100vw-2rem))]">
         <DropdownMenuLabel className="truncate" title={name}>
           {name}
         </DropdownMenuLabel>
@@ -120,7 +134,7 @@ export function AuthButton() {
                 <span className="flex h-4 w-4 items-center justify-center">
                   {household.id === activeHouseholdId ? <Check className="h-4 w-4" /> : null}
                 </span>
-                <span className="truncate">{household.name}</span>
+                <span dir="auto" className="min-w-0 break-words">{household.name}</span>
               </DropdownMenuItem>
             ))}
           </>
@@ -154,5 +168,6 @@ export function AuthButton() {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </div>
   );
 }

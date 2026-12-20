@@ -85,7 +85,7 @@ export default function MealPlannerPage() {
   }, [entries, weekDays]);
 
   return (
-    <div className="min-h-screen bg-background py-8">
+    <div className="min-h-dvh bg-background py-8">
       <div className="container mx-auto px-4">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -110,7 +110,7 @@ export default function MealPlannerPage() {
           <div className="text-center min-w-[10rem]">
             <p className="font-semibold text-foreground">{getWeekLabel(weekOffset)}</p>
             {weekOffset !== 0 && (
-              <button className="text-xs text-primary hover:underline" onClick={() => setWeekOffset(0)}>Back to this week</button>
+              <button className="inline-flex min-h-11 items-center px-2 text-sm text-primary hover:underline sm:min-h-0 sm:px-0 sm:text-xs" onClick={() => setWeekOffset(0)}>Back to this week</button>
             )}
           </div>
           <Button variant="outline" size="icon" onClick={() => setWeekOffset((w) => w + 1)} aria-label="Next week">
@@ -138,14 +138,14 @@ export default function MealPlannerPage() {
                     const slotEntries = entriesFor(day.date, meal.value);
                     return (
                       <div key={meal.value}>
-                        <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{meal.label}</p>
+                        <p className="mb-1 text-sm font-medium uppercase tracking-wide text-muted-foreground sm:text-xs">{meal.label}</p>
                         <div className="space-y-1">
                           {slotEntries.map((entry, i) => {
                             const recipe = recipesById.get(entry.recipeId);
                             return (
-                              <div key={i} className="group flex items-center justify-between gap-1 rounded bg-secondary/40 px-2 py-1">
+                              <div key={i} className="group flex items-center justify-between gap-1 rounded bg-secondary/40 px-2 py-1 sm:py-1">
                                 <button
-                                  className="flex-1 truncate text-left text-xs text-foreground hover:underline"
+                                  className="flex min-h-11 flex-1 items-center truncate text-left text-sm text-foreground hover:underline sm:min-h-0 sm:text-xs"
                                   onClick={() => recipe && router.push(`/recipe/${recipe.id}`)}
                                   title={recipe?.title || 'Unknown recipe'}
                                 >
@@ -154,7 +154,7 @@ export default function MealPlannerPage() {
                                 {recipe?.kosherCategory && <KosherBadge category={recipe.kosherCategory} className="hidden xl:inline-flex" />}
                                 <button
                                   onClick={() => removeEntry(entry)}
-                                  className="-mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                  className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:h-7 sm:w-7"
                                   aria-label={`Remove ${recipe?.title || 'meal'} from ${MEAL_TYPES.find((m) => m.value === meal.value)?.label ?? 'the plan'}`}
                                 >
                                   <X className="h-4 w-4" />
@@ -164,7 +164,7 @@ export default function MealPlannerPage() {
                           })}
                           <button
                             onClick={() => setPicker({ date: day.date, mealType: meal.value })}
-                            className="flex w-full items-center gap-1 rounded border border-dashed border-border px-2 py-1 text-xs text-muted-foreground hover:border-primary hover:text-primary"
+                            className="flex min-h-11 w-full items-center gap-1 rounded border border-dashed border-border px-2 py-2 text-sm text-muted-foreground hover:border-primary hover:text-primary sm:min-h-0 sm:py-1 sm:text-xs"
                           >
                             <Plus className="h-3.5 w-3.5" /> Add
                           </button>

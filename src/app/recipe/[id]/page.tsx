@@ -34,7 +34,7 @@ export default function RecipeDetailPage() {
 
   if (isPending) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-background p-4 text-center">
+      <div className="min-h-dvh flex flex-col items-center justify-center bg-background p-4 text-center">
         <Loader2 className="h-16 w-16 animate-spin text-primary mb-6" />
         <p className="text-xl text-muted-foreground">Loading recipe details...</p>
       </div>
@@ -44,7 +44,7 @@ export default function RecipeDetailPage() {
   if (!recipe) {
     const notFound = error instanceof RecipeNotFoundError;
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-background p-4 text-center">
+      <div className="min-h-dvh flex flex-col items-center justify-center bg-background p-4 text-center">
         <ServerCrash size={64} className="text-destructive mb-6" strokeWidth={1.5} />
         <h2 className="text-3xl font-semibold text-foreground mb-3">
           {notFound ? 'Recipe Not Found' : 'Oops! Something went wrong.'}
@@ -52,12 +52,12 @@ export default function RecipeDetailPage() {
         <p className="text-lg text-muted-foreground mb-8 max-w-md">
           {notFound ? 'This recipe does not exist or was deleted.' : error?.message}
         </p>
-        <div className="flex space-x-4">
-          <Button onClick={() => router.push('/')} variant="outline" size="lg">
+        <div className="flex w-full max-w-sm flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center sm:gap-4">
+          <Button onClick={() => router.push('/')} variant="outline" size="lg" className="w-full whitespace-normal sm:w-auto">
             <Home className="mr-2 h-5 w-5" /> Go Home
           </Button>
           {!notFound && (
-            <Button onClick={() => refetch()} size="lg" disabled={isRefetching}>
+            <Button onClick={() => refetch()} size="lg" disabled={isRefetching} className="w-full whitespace-normal sm:w-auto">
               Try Again
             </Button>
           )}
@@ -67,7 +67,7 @@ export default function RecipeDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background py-8 sm:py-12">
+    <div className="min-h-dvh bg-background py-8 sm:py-12">
       <div className="container mx-auto px-4">
         <div className="mb-8 flex flex-wrap gap-3 print:hidden">
           <Button variant="outline" onClick={goBack} className="shadow-sm">

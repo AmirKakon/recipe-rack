@@ -19,7 +19,7 @@ export function StarRating({ value, onChange, readOnly = false, size = 20, class
   const shown = hover || value;
 
   return (
-    <div className={cn('flex items-center gap-0.5', className)} role={interactive ? 'radiogroup' : undefined}>
+    <div className={cn('flex items-center', interactive ? 'gap-0 sm:gap-0.5' : 'gap-0.5', className)} role={interactive ? 'radiogroup' : undefined}>
       {[1, 2, 3, 4, 5].map((star) => {
         const filled = star <= shown;
         const StarEl = (
@@ -36,7 +36,7 @@ export function StarRating({ value, onChange, readOnly = false, size = 20, class
             onClick={() => onChange!(star === value ? 0 : star)}
             onMouseEnter={() => setHover(star)}
             onMouseLeave={() => setHover(0)}
-            className="transition-transform hover:scale-110"
+            className="flex h-11 w-11 items-center justify-center transition-transform hover:scale-110 sm:h-auto sm:w-auto"
             aria-label={`${star} star${star > 1 ? 's' : ''}`}
             aria-checked={star === value}
             role="radio"
