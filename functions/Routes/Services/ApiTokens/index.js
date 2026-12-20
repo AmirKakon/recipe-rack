@@ -1,7 +1,8 @@
 // Multi-user Phase 2, step 2.1 (docs/multi-user-design.md §4, §11):
-// MCP personal access tokens (PATs) — model + service layer only.
-// No endpoint accepts tokens yet (that is step 2.3), there is no UI
-// (step 2.2), and no middleware changes: this step is behavior-neutral.
+// MCP personal access tokens (PATs) — model + service layer. Issuance
+// UI/endpoints landed in step 2.2; tokens authenticate on the scoped
+// data surfaces (recipes/meal-plan/MCP) since step 2.3 — see
+// Routes/Middleware/patAccess.js. Token management stays ID-token-only.
 //
 // Token model: `apiTokens/{id}` with a random document id and
 // { uid, name, scopes, tokenHash, createdAt, expiresAt, lastUsedAt,
@@ -173,8 +174,8 @@ const createApiTokenService = ({ db, nowMs, randomToken }) => {
 
   // Resolve a presented plaintext token to { uid, scopes, tokenId }.
   // Unknown, expired, and revoked tokens are all rejected with the same
-  // generic error. Step 2.3 wires this into MCP/REST auth and maps the
-  // rejection to 401; nothing calls it yet.
+  // generic error. Step 2.3 wires this into MCP/REST auth (patAccess.js)
+  // and maps the rejection to the generic 401.
   const resolveToken = async (token) => {
     const presented = typeof token === "string" ? token.trim() : "";
     if (!presented.startsWith(TOKEN_PREFIX) || presented.length > MAX_TOKEN_LENGTH) {

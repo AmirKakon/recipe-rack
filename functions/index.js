@@ -23,8 +23,9 @@ require("./Routes/Controllers/Recipes");
 require("./Routes/Controllers/MealPlan");
 require("./Routes/Controllers/Users");
 require("./Routes/Controllers/Households");
-// Phase 2 step 2.2: PAT management endpoints (ID-token session only;
-// tokens are not accepted as credentials until step 2.3).
+// Phase 2 steps 2.2 + 2.3: PAT management endpoints (ID-token session
+// only, even now that PATs authenticate on the scoped data surfaces
+// above via the middleware).
 require("./Routes/Controllers/ApiTokens");
 require("./Routes/Controllers/Mcp");
 

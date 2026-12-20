@@ -14,11 +14,24 @@
 // Disable observation logging with AUTH_OBSERVATION_ENABLED=false
 // (checked per request, so the flag can be flipped without a code change
 // where the platform allows env updates). Default: enabled.
+//
+// Phase 2 step 2.3: a personal access token (rr_pat_…) is resolved and
+// attached as req.user (authType "pat", with scopes + tokenId) ONLY on
+// the scoped data surfaces (/api/recipes, /api/mealplan, /mcp — see
+// patAccess.js). On every other route a PAT is not even looked up, so
+// it can never authenticate household/invite/member/bootstrap/token
+// management, whose controllers verify a Firebase ID token themselves.
 
 const OBSERVED_PREFIXES = ["/api/", "/mcp"];
 // Bootstrap has its own 401 contract; auth/status is a public flag read
 // on every web page load (1.8) — logging it would drown the signal.
 const SKIP_PATHS = new Set(["/api/me/bootstrap", "/api/auth/status"]);
+
+const {
+  isScopedPath,
+  isPatAuthorization,
+  createIdentityResolver,
+} = require("./patAccess");
 
 const isObservedPath = (path) =>
   typeof path === "string" &&
@@ -36,10 +49,8 @@ const mcpToolName = (req) => {
   return typeof name === "string" ? name.slice(0, 100) : null;
 };
 
-const createAuthObservationMiddleware = ({ verifyBearerToken, logger, isEnabled } = {}) => {
-  const verify =
-    verifyBearerToken ||
-    ((header) => require("../Services/Users").verifyBearerToken(header));
+const createAuthObservationMiddleware = ({ verifyBearerToken, resolvePatToken, logger, isEnabled } = {}) => {
+  const resolveIdentity = createIdentityResolver({ verifyBearerToken, resolvePatToken });
   const log = logger || console;
   const enabled =
     isEnabled ||
@@ -53,29 +64,49 @@ const createAuthObservationMiddleware = ({ verifyBearerToken, logger, isEnabled 
 
       const observation = {
         authState: "anonymous",
+        authType: "anonymous",
         method: req.method || null,
         route: path,
         mcpTool: mcpToolName(req),
       };
 
       if (hasBearerToken(req.headers && req.headers.authorization)) {
-        try {
-          const identity = await verify(req.headers.authorization);
-          req.user = {
-            uid: identity.uid,
-            email: identity.email || null,
-            // name/picture ride along for the 1.8 bootstrap-on-enforce
-            // path; they are never logged (see observation below).
-            name: identity.name || null,
-            picture: identity.picture || null,
-            provider: identity.provider || null,
-          };
-          observation.authState = "authenticated";
-          observation.uid = identity.uid;
-          observation.provider = identity.provider || null;
-        } catch (error) {
-          // Invalid/expired token: log and continue as anonymous.
-          observation.authState = "invalid_token";
+        const isPat = isPatAuthorization(req.headers.authorization);
+        observation.authType = isPat ? "pat" : "id-token";
+        if (isPat && !isScopedPath(path)) {
+          // PATs are accepted only on the scoped data surfaces (2.3).
+          // Do not resolve the token here at all: no identity attached,
+          // no lastUsedAt stamp, management endpoints stay ID-token-only.
+          observation.authState = "pat_out_of_scope";
+        } else {
+          try {
+            const identity = await resolveIdentity(req.headers.authorization);
+            req.user = {
+              uid: identity.uid,
+              authType: identity.authType,
+              scopes: identity.scopes || null,
+              tokenId: identity.tokenId || null,
+              email: identity.email || null,
+              // name/picture ride along for the 1.8 bootstrap-on-enforce
+              // path; they are never logged (see observation below).
+              name: identity.name || null,
+              picture: identity.picture || null,
+              provider: identity.provider || null,
+            };
+            observation.authState = "authenticated";
+            observation.uid = identity.uid;
+            observation.provider = identity.provider || null;
+            if (identity.authType === "pat") {
+              // Audit trail for token use: id + scopes only, never the
+              // token or its hash.
+              observation.tokenId = identity.tokenId || null;
+              observation.scopes = identity.scopes || [];
+            }
+          } catch (error) {
+            // Invalid/expired/revoked credential of either kind: log
+            // and continue as anonymous.
+            observation.authState = "invalid_token";
+          }
         }
       }
 
