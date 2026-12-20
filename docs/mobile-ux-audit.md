@@ -32,16 +32,16 @@ Severity: **High** = clipped/blocking or every-screen friction;
 | 2 ✅ merged PR #32 | High | Home empty state / household context | Empty rack gives no hint which household is active or that switching exists — solo-household users think recipes vanished. Active household is only inside the avatar dropdown. | `HomePageClient.tsx:488-500`; `src/components/layout/AuthButton.tsx:104-130` | M |
 | 3 ✅ merged PR #33 | High | Header (home) | Sticky header stacks title + 4 full-width `size="lg"` buttons vertically on mobile and stays pinned (`sticky top-0`): roughly 300px of a ~700px viewport permanently consumed while scrolling the list. | `src/components/layout/Header.tsx:14-48` | M |
 | 4 ✅ merged PR #31 | High | All dialogs | `DialogContent` is `w-full max-w-lg` with no side margin — flush to both screen edges on phones; close button is a 16px icon with no padding (tiny target, overlaps long titles). | `src/components/ui/dialog.tsx` DialogContent | S |
-| 5 | High | Dialogs with forms | `max-h-[90vh]` + centered positioning: `vh` ignores mobile browser chrome/keyboard, so form footers (Save) can sit under the keyboard or off-screen; no `dvh`, no sticky footer. Scan dialog has no max-height at all. | `RecipeForm.tsx:580,984`; `HomePageClient.tsx:539`; `ShoppingListDialog.tsx:177`; swap/pantry/translate dialogs | M |
-| 6 | High | Add/edit form | Ingredient name/quantity inputs are `text-sm` (14px) → iOS Safari auto-zooms on focus and doesn't zoom back. Same for scan URL/TikTok inputs (`text-sm`). Main fields correctly use `text-base`. | `RecipeForm.tsx:853,866,1008,1051,1065` | S |
+| 5 🔧 fix PR open (shell in PR #31) | High | Dialogs with forms | `max-h-[90vh]` + centered positioning: `vh` ignores mobile browser chrome/keyboard, so form footers (Save) can sit under the keyboard or off-screen; no `dvh`, no sticky footer. Scan dialog has no max-height at all. | `RecipeForm.tsx:580,984`; `HomePageClient.tsx:539`; `ShoppingListDialog.tsx:177`; swap/pantry/translate dialogs | M |
+| 6 🔧 fix PR open | High | Add/edit form | Ingredient name/quantity inputs are `text-sm` (14px) → iOS Safari auto-zooms on focus and doesn't zoom back. Same for scan URL/TikTok inputs (`text-sm`). Main fields correctly use `text-base`. | `RecipeForm.tsx:853,866,1008,1051,1065` | S |
 | 7 | High | Planner | Densest screen, smallest targets: entry title `text-xs` truncated, remove button 28px, "Add" row ~24px tall `text-xs`, "Back to this week" bare `text-xs` link. Mis-taps likely; titles unreadable at a glance in kitchen. | `src/app/planner/page.tsx:113,146-172` | M |
-| 8 🔧 fix PR open | Medium | Global buttons | Base sizes below 44px guideline: default h-10 (40px), sm h-9 (36px), icon h-10. Used everywhere (filters, scale, swaps, save-notes…). Fixing base sizes shifts desktop too — needs care or a mobile-only bump. | `src/components/ui/button.tsx` size variants | M |
-| 9 🔧 fix PR open | Medium | Recipe list (mobile cards) | Favorite/edit/delete icon buttons forced to 32px (`h-8 w-8`), adjacent with 4px gap — delete is a mis-tap away from edit. Cuisine tag badges are tap targets ~22px tall. | `src/components/recipe/RecipeList.tsx:44-90,116` | S |
-| 10 🔧 stars fix PR open | Medium | Recipe detail | Four action buttons (Back/Edit/Cook/Print) wrap into 2 rows eating top of screen; Print is low-value on phone. Card padding p-6 wastes width. Star rating interactive targets are 28px. Scale buttons sm (36px). | `src/app/recipe/[id]/page.tsx:72-90`; `RecipeView.tsx:124,250`; `StarRating.tsx` (size 28, no padding) | S–M |
-| 11 🔧 fix PR open | Medium | Home filters | Cuisine filter badges ~22px tap targets; sort select `w-44 h-9` (176×36) plus Favorites/Shabbat sm buttons wrap awkwardly at 360px. | `HomePageClient.tsx:386-437` | S |
-| 12 | Medium | Add/edit form | Ingredient row: name + quantity (w-1/3) + delete squeezed in one row at 360px; instruction reorder/delete buttons 28px stacked. Photo row: fixed `w-40` preview + buttons side-by-side squeezes. Scan tabs: 3 labels in `grid-cols-3` truncate. | `RecipeForm.tsx:713-765,845-880,905-925,993` | M |
+| 8 ✅ merged PR #34 | Medium | Global buttons | Base sizes below 44px guideline: default h-10 (40px), sm h-9 (36px), icon h-10. Used everywhere (filters, scale, swaps, save-notes…). Fixing base sizes shifts desktop too — needs care or a mobile-only bump. | `src/components/ui/button.tsx` size variants | M |
+| 9 ✅ merged PR #34 | Medium | Recipe list (mobile cards) | Favorite/edit/delete icon buttons forced to 32px (`h-8 w-8`), adjacent with 4px gap — delete is a mis-tap away from edit. Cuisine tag badges are tap targets ~22px tall. | `src/components/recipe/RecipeList.tsx:44-90,116` | S |
+| 10 🔧 stars merged PR #34; rest open | Medium | Recipe detail | Four action buttons (Back/Edit/Cook/Print) wrap into 2 rows eating top of screen; Print is low-value on phone. Card padding p-6 wastes width. Star rating interactive targets are 28px. Scale buttons sm (36px). | `src/app/recipe/[id]/page.tsx:72-90`; `RecipeView.tsx:124,250`; `StarRating.tsx` (size 28, no padding) | S–M |
+| 11 ✅ merged PR #34 | Medium | Home filters | Cuisine filter badges ~22px tap targets; sort select `w-44 h-9` (176×36) plus Favorites/Shabbat sm buttons wrap awkwardly at 360px. | `HomePageClient.tsx:386-437` | S |
+| 12 🔧 fix PR open | Medium | Add/edit form | Ingredient row: name + quantity (w-1/3) + delete squeezed in one row at 360px; instruction reorder/delete buttons 28px stacked. Photo row: fixed `w-40` preview + buttons side-by-side squeezes. Scan tabs: 3 labels in `grid-cols-3` truncate. | `RecipeForm.tsx:713-765,845-880,905-925,993` | M |
 | 13 | Medium | Shopping list | Recipe-picker rows ~36px (`py-2` + checkbox), item rows similar; footer buttons not full-width/sticky, so "Build" scrolls away in long lists. Nested scroll (`max-h-[45vh]` inside 90vh dialog) traps touch scroll. | `ShoppingListDialog.tsx:177-280` | S–M |
-| 14 🔧 fix PR open | Medium | Household page | Copy-ID buttons 24px; rename input+button row squeezes at 360px; invite/regenerate/revoke buttons wrap without full-width treatment; member remove is 40px icon next to role text. | `src/app/household/page.tsx:151-180,186-210,260-340` | S |
+| 14 ✅ merged PR #34 | Medium | Household page | Copy-ID buttons 24px; rename input+button row squeezes at 360px; invite/regenerate/revoke buttons wrap without full-width treatment; member remove is 40px icon next to role text. | `src/app/household/page.tsx:151-180,186-210,260-340` | S |
 | 15 | Medium | Toasts | Mobile toasts pin to top, full-width, p-6 — cover the sticky header/title and ignore notch safe-area; long messages block the screen's primary area. | `src/components/ui/toast.tsx:20` | S |
 | 16 | Medium | Global viewport | No `viewport-fit=cover` / safe-area padding anywhere; `min-h-screen` (100vh) on gate/join/detail causes jumpiness with mobile browser chrome. Cook Mode fixed overlay has no safe-area padding for notch/home indicator, footer nav sits at very bottom edge. | `src/app/layout.tsx` (no viewport export); `SignInGate.tsx:34,44`; `join/page.tsx:103`; `CookMode.tsx:158,254` | S |
 | 17 | Medium | Hebrew/RTL | No `dir="auto"` on recipe titles, ingredients, instructions, or list cards (only Translate dialog sets dir). Hebrew titles render LTR-aligned, list markers/quantities can order oddly. Long Hebrew titles also lack `break-words` (overflow risk with nowrap contexts). | `RecipeView.tsx:128-130,265-295`; `RecipeList.tsx:104-115`; cf. `TranslateDialog.tsx:57,83` | S |
@@ -49,7 +49,7 @@ Severity: **High** = clipped/blocking or every-screen friction;
 | 19 ✅ merged PR #31 | Low | Recipe detail error state | "Go Home" + "Try Again" `flex space-x-4` lg buttons — same overflow pattern as #1 at 360px when both show. | `src/app/recipe/[id]/page.tsx:55-64` | S |
 | 20 | Low | Home loading skeleton | Skeleton rows don't match mobile card layout (title+tags+actions), causing reflow when recipes arrive. | `HomePageClient.tsx:439-455` | S |
 | 21 | Low | Holiday banner / suggest dialog | Banner wraps acceptably but CTA drops below text full-width-less; suggest result cards' sm buttons 36px. Acceptable, polish only. | `HolidayBanner.tsx:25-35`; `HomePageClient.tsx:560-640` | S |
-| 22 🔧 fix PR open | Low | Avatar / switcher | Avatar target 40px (close to guideline); dropdown w-56 fits 360px; household names truncate with title tooltip (no tooltip on touch — long names indistinguishable). | `AuthButton.tsx:88,96,123` | S |
+| 22 ✅ merged PR #32 | Low | Avatar / switcher | Avatar target 40px (close to guideline); dropdown w-56 fits 360px; household names truncate with title tooltip (no tooltip on touch — long names indistinguishable). | `AuthButton.tsx:88,96,123` | S |
 
 ### What's already good (keep)
 
@@ -79,16 +79,25 @@ Severity: **High** = clipped/blocking or every-screen friction;
    mobile that scrolls away; only the title bar (title +
    household + avatar) stays sticky. Desktop row unchanged.
    Awaiting real-device verification.
-4. **Tap-target pass** (8, 9, 11, 14, 10-stars) — **fix PR
-   opened 2026-12-19**: base button sizes 44px on mobile
+4. **Tap-target pass** (8, 9, 11, 14, 10-stars) — **merged
+   PR #34 2026-12-20**: base button sizes 44px on mobile
    (default/sm/icon, `sm:` reverts to desktop sizes), list
    actions 44px with wider gap on mobile cards, cuisine/filter
    badges 44px tall on mobile, sort select 44px, household
    copy buttons 44px + invite buttons wrap/full-width,
    interactive stars 44px targets. Desktop sizes unchanged.
-5. **Forms + dialogs under keyboard** (5, 6, 12): `dvh` max-height,
-   sticky dialog footers, `text-base` on all inputs, ingredient
-   row stacking, scan-tab labels.
+5. **Forms + dialogs under keyboard** (5, 6, 12) — **fix PR
+   opened 2026-12-20**: dialog top-anchored on mobile (centered
+   `sm+`) on top of cluster 1's `dvh` cap + sticky footer, so the
+   keyboard cannot push the header/Save off-screen;
+   `text-base` (16px) on ingredient/quantity/scan inputs and the
+   select trigger on mobile (`sm:` reverts) to stop iOS focus
+   zoom; ingredient rows wrap (name full-width, quantity + delete
+   below), instruction reorder/delete 44px on mobile, photo row
+   stacks, scan tabs use short mobile labels at 44px height.
+   Desktop layout unchanged. Keyboard behavior still needs
+   real-device verification (step 8), especially iOS Safari
+   where `dvh` does not shrink with the keyboard.
 6. **Planner + shopping density** (7, 13): larger entry text/
    targets, sticky shopping footer, un-nest scroll.
 7. **Viewport/RTL/toast polish** (15, 16, 17, 20, 21):
