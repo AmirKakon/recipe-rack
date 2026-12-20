@@ -12,20 +12,20 @@ import { z } from 'zod';
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { createApiClient } from './api-client.js';
 
 const API_BASE_URL = process.env.RECIPE_RACK_API_URL || 'https://us-central1-recipe-rack-ighp8.cloudfunctions.net/app';
 
-async function api(path, options = {}) {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`${options.method || 'GET'} ${path} failed: ${res.status} ${res.statusText}${body ? ` — ${body}` : ''}`);
-  }
-  return res.json();
-}
+// Phase 2.5: the API requires auth, so data tools authenticate with a
+// personal access token from RECIPE_RACK_PAT (minted in the web app:
+// avatar menu → "AI assistants"). RECIPE_RACK_HOUSEHOLD_ID optionally
+// selects a non-default household. Without a PAT the server still starts;
+// data-tool calls return setup instructions (see api-client.js).
+const { api, configWarning } = createApiClient({
+  baseUrl: API_BASE_URL,
+  pat: process.env.RECIPE_RACK_PAT,
+  householdId: process.env.RECIPE_RACK_HOUSEHOLD_ID,
+});
 
 // --- Tag normalization (kept in sync with the web app's src/lib/tags.ts) ---
 const SMALL_WORDS = new Set(['and', 'or', 'of', 'the', 'with', 'in', 'a', 'an', 'to', 'for', 'on']);
@@ -607,6 +607,7 @@ async function main() {
   await server.connect(transport);
   // Log to stderr so it doesn't corrupt the stdio JSON-RPC stream.
   console.error('Recipe Rack MCP server running on stdio');
+  if (configWarning) console.error(configWarning);
 }
 
 main().catch((err) => {
