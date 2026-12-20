@@ -25,16 +25,24 @@
 //   under enforcement a resolver error must not reopen the rack.
 // Dual-read (untagged legacy docs visible to members) is unchanged in
 // 1.8; removing it is step 1.9.
+//
+// Phase 2 step 2.3: personal access tokens (rr_pat_…) authenticate on
+// these scoped surfaces only (see patAccess.js). A PAT resolves to its
+// owner's default household, or another member household via the
+// X-Household-Id header (§9.7). Read-scope PATs are rejected from write
+// operations (403 INSUFFICIENT_SCOPE; tool-list filtering is 2.4).
+// PATs never bootstrap a household and never fall back to legacy
+// unscoped behavior, in either flag state: no resolved household ->
+// 403 NO_HOUSEHOLD, resolver error -> fail-closed 500.
 const { NotFoundError } = require("../Services/errors");
 const { isAuthRequired } = require("./authFlag");
-
-const SCOPED_PREFIXES = ["/api/recipes", "/api/mealplan", "/mcp"];
-
-const isScopedPath = (path) =>
-  typeof path === "string" &&
-  SCOPED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
-
-const isMcpPath = (path) => path === "/mcp" || (typeof path === "string" && path.startsWith("/mcp/"));
+const {
+  isScopedPath,
+  isMcpPath,
+  requiredScope,
+  createIdentityResolver,
+  hasScope,
+} = require("./patAccess");
 
 // MCP methods that reveal no data and stay anonymous under enforcement
 // (design doc §4 recommendation). Everything else — tools/call,
@@ -67,11 +75,12 @@ const mcpRequestId = (body) => {
 };
 
 const AUTH_REQUIRED_MSG =
-  "Authentication required. Sign in and send a Firebase ID token as 'Authorization: Bearer <token>'.";
+  "Authentication required. Send a Firebase ID token or a Recipe Rack personal access token (rr_pat_…) as 'Authorization: Bearer <token>'.";
 
 const createHouseholdScopeMiddleware = ({
   resolveScope,
   verifyBearerToken,
+  resolvePatToken,
   bootstrapUser,
   logger,
   isEnforced,
@@ -79,9 +88,7 @@ const createHouseholdScopeMiddleware = ({
   const resolve =
     resolveScope ||
     ((args) => require("../Services/HouseholdScope").resolveScope(args));
-  const verify =
-    verifyBearerToken ||
-    ((header) => require("../Services/Users").verifyBearerToken(header));
+  const resolveIdentity = createIdentityResolver({ verifyBearerToken, resolvePatToken });
   const bootstrap =
     bootstrapUser ||
     ((identity) => require("../Services/Users").bootstrapUser(identity));
@@ -98,7 +105,10 @@ const createHouseholdScopeMiddleware = ({
     if (isMcpPath(path)) {
       return res.status(status).send({
         jsonrpc: "2.0",
-        error: { code: status === 401 ? -32001 : -32603, message: msg },
+        error: {
+          code: status === 401 ? -32001 : status === 403 ? -32003 : -32603,
+          message: msg,
+        },
         id: mcpRequestId(req.body),
       });
     }
@@ -121,18 +131,15 @@ const createHouseholdScopeMiddleware = ({
     let user = req.user || null;
     if (!user && req.headers && req.headers.authorization) {
       try {
-        const identity = await verify(req.headers.authorization);
-        user = {
-          uid: identity.uid,
-          email: identity.email || null,
-          name: identity.name || null,
-          picture: identity.picture || null,
-        };
+        // ID token or PAT (2.3); this middleware only runs its identity
+        // logic on scoped paths, which is exactly where PATs apply.
+        user = await resolveIdentity(req.headers.authorization);
         req.user = user;
       } catch {
-        user = null; // invalid/expired token == anonymous
+        user = null; // invalid/expired/revoked credential == anonymous
       }
     }
+    const isPat = !!user && user.authType === "pat";
 
     if (!user) {
       if (!enforce) return next(); // 1.7 legacy anonymous behavior
@@ -157,8 +164,9 @@ const createHouseholdScopeMiddleware = ({
           enforced: enforce,
         });
       } catch {}
-      if (!enforce) {
+      if (!enforce && !isPat) {
         // 1.7 fail-open to legacy during the dual-read transition.
+        // PATs (2.3) never get legacy behavior: fail closed below.
         req.scope = null;
         return next();
       }
@@ -167,6 +175,28 @@ const createHouseholdScopeMiddleware = ({
         req, res, path, 500, "SCOPE_RESOLUTION_FAILED",
         "Could not resolve your household. Please try again."
       );
+    }
+
+    if (isPat) {
+      // 2.3: a PAT owner already exists (minted while signed in), so
+      // there is no bootstrap path — and no legacy fallback either.
+      // No household (e.g. removed from all of them) fails closed.
+      if (!req.scope) {
+        return reject(
+          req, res, path, 403, "NO_HOUSEHOLD",
+          "Your account is not a member of any household yet."
+        );
+      }
+      // Scope enforcement on calls, from day one (2.4 filters the tool
+      // list; discovery needs no scope and is unchanged here).
+      const required = requiredScope({ method: req.method, path, body: req.body });
+      if (required && !hasScope(user.scopes, required)) {
+        return reject(
+          req, res, path, 403, "INSUFFICIENT_SCOPE",
+          `This personal access token does not have the '${required}' scope required for this operation. Create a token with '${required}' scope in Recipe Rack settings (AI assistants).`
+        );
+      }
+      return next();
     }
 
     if (req.scope || !enforce) return next();

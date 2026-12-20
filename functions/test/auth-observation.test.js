@@ -46,7 +46,7 @@ test("valid token attaches identity and logs authenticated", async () => {
   });
   assert.equal(nextCalls, 1);
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(req.user, { uid: "uid-amir", email: "amir@example.com", name: null, picture: null, provider: "google.com" });
+  assert.deepEqual(req.user, { uid: "uid-amir", authType: "id-token", scopes: null, tokenId: null, email: "amir@example.com", name: null, picture: null, provider: "google.com" });
   assert.equal(logger.entries.length, 1);
   assert.equal(logger.entries[0].msg, "auth_observation");
   assert.equal(logger.entries[0].data.authState, "authenticated");

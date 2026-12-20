@@ -1,8 +1,8 @@
 // Multi-user Phase 2, step 2.2 (docs/multi-user-design.md §4, §11):
 // token-management endpoints for the "AI assistants" settings page —
 // mint / list / revoke the caller's own MCP personal access tokens.
-// Tokens still cannot be USED anywhere yet; accepting them on MCP/REST
-// is step 2.3.
+// Since step 2.3 tokens authenticate on the scoped data surfaces
+// (recipes/meal-plan/MCP) — but never here.
 //
 // SECURITY REQUIREMENT — ID TOKEN ONLY: these endpoints must accept
 // only a Firebase ID token session, never a PAT. A leaked PAT must not

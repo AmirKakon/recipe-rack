@@ -426,8 +426,13 @@ because it is the only phase that spends money and handles secrets.
    members with their key, or strictly per-user BYOK?
 6. **Free-tier limits**: cap recipes/collections/AI calls per user, or
    unlimited while it's family-scale? (Affects rate-limit design only.)
-7. **MCP household selection**: default household only, or `householdId`
-   tool argument for multi-household users?
+7. **MCP household selection** — ✅ **DECIDED 2026-12-20: default
+   household + optional selection.** Implemented in 2.3 via the existing
+   `X-Household-Id` header (validated against membership, non-member →
+   404; MCP clients set it alongside `Authorization`) rather than a
+   per-tool `householdId` argument, which would churn all 11 tool
+   schemas and the UI cards; a tool argument can be added later if a
+   client cannot set headers.
 8. **Viewer role** — ✅ **DECIDED 2026-12-17: deferred.** Phase 1 ships
    owner/editor only; viewer role added later if needed.
 9. **Public sharing links** for a collection (anyone-with-link read), or
@@ -1098,6 +1103,13 @@ live the same day; 2.2 token issuance UI + ID-token-only management
 endpoints in progress. Tokens still cannot be used as credentials —
 that is 2.3, still gated on the §9.7 household-selection decision.)
 
+(Updated 2026-12-20: 2.2 merged (PR #41) and verified live the same
+day — anonymous `GET/POST /api/me/tokens` 401, `/ai-assistants` 200,
+no regressions. §9.7 decided the same day (default household +
+optional `X-Household-Id` header selection, see §9). 2.3 — accept
+PATs on MCP + REST scoped surfaces with read/write scope enforcement
+on calls (tool-list filtering stays 2.4) — in progress.)
+
 Written at end of day 2026-12-17 so work can resume (2026-12-18) without
 context loss. Master at that point: PR #21 merged (`977b354`).
 
@@ -1191,9 +1203,9 @@ all recipes visible to everyone. That changes only at 1.7/1.8.
 
 Open §9 decisions (none block 1.6): §9.4 favorites/ratings/notes
 household-shared vs per-user; §9.5 household-shared AI key vs per-user
-BYOK (blocks 4.8); §9.6 free-tier limits (blocks 4.7); §9.7 MCP household
-selection (blocks 2.3); §9.9 public collection links vs named-only
-(blocks 3.4).
+BYOK (blocks 4.8); §9.6 free-tier limits (blocks 4.7); §9.9 public
+collection links vs named-only (blocks 3.4). (§9.7 MCP household
+selection decided 2026-12-20 — see §9.)
 
 Side task (parallel, non-blocking): bug reporting from UI + MCP — backlog
 entry in `features.md`, cross-referenced in §12 above (PR #20).
