@@ -1116,6 +1116,14 @@ rejected 403. 2.4 — scope-based MCP tool-list filtering (read PAT
 sees only read tools; anonymous/invalid-token discovery list stays
 full per §4) — in progress.)
 
+(Updated 2026-12-20: 2.4 merged (PR #43) and live the same day.
+2.5 — local stdio server on PAT (`RECIPE_RACK_PAT` env, optional
+`RECIPE_RACK_HOUSEHOLD_ID`; missing/invalid token yields setup
+instructions per tool call, server still starts; no local tool-list
+filtering — API scope enforcement is the boundary, hosted endpoint
+filters) — in progress. Phase 2 completion pending Amir's real-token
+verification across 2.2–2.5.)
+
 Written at end of day 2026-12-17 so work can resume (2026-12-18) without
 context loss. Master at that point: PR #21 merged (`977b354`).
 
