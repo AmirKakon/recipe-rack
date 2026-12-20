@@ -19,13 +19,13 @@ export function Header({ onAddRecipeClick, onSuggestRecipeClick, onShoppingListC
           action buttons below scroll away with the page. */}
       <header className="sticky top-0 z-10 border-b border-border bg-background/80 px-4 py-4 backdrop-blur-md md:px-8">
         <div className="container mx-auto flex w-full items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Utensils className="h-7 w-7 shrink-0 text-primary sm:h-8 sm:w-8" />
-            <h1 className="truncate whitespace-nowrap text-2xl font-bold text-foreground sm:text-3xl">
+            <h1 className="whitespace-nowrap text-2xl font-bold text-foreground sm:text-3xl">
               Recipe Rack
             </h1>
           </div>
-          <div className="shrink-0">
+          <div className="min-w-0">
             <AuthButton />
           </div>
         </div>
