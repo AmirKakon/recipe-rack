@@ -243,7 +243,8 @@ cross-ref `docs/multi-user-design.md` §12).
 Rough sub-steps (each PR-sized, §11 style):
 
 1. ✅ Screenshot/code audit + prioritized findings doc — [`docs/mobile-ux-audit.md`](docs/mobile-ux-audit.md) (2026-12-19: 22 findings, 7 High; fix sequence + real-device checklist inside).
-2. ✅ Fix clusters 1–7 merged 2026-12-19/20 (PRs #31–#37):
+2. ✅ Fix clusters 1–7 merged 2026-12-19/20 (PRs #31–#37,
+   plus visual-test polish PR #39):
    overflow + dialog shell; household context visibility; header
    compaction (2×2 grid, sticky title only); 44px tap-target pass;
    forms/dialogs under keyboard (16px inputs, no iOS zoom);
