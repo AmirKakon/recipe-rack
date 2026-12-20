@@ -1086,6 +1086,13 @@ only; desktop must not regress. Rough sub-steps are listed in the
 flipped on and verified live 2026-12-18, 1.9(a)+(b) code-ready —
 see the dated status notes in §11 and Next steps below.)
 
+(Updated 2026-12-20: Phase 2 started — 2.1 token model + service in
+progress. Because 1.8 enforcement is already live (`AUTH_REQUIRED=true`;
+anonymous MCP tool calls already return 401), the 2.6 grace period and
+2.7 enforcement step are moot: Phase 2 now restores practical MCP
+access via PATs rather than closing an open endpoint, and 2.3 becomes
+"accept PATs" without a still-open unauthenticated path.)
+
 Written at end of day 2026-12-17 so work can resume (2026-12-18) without
 context loss. Master at that point: PR #21 merged (`977b354`).
 
