@@ -243,14 +243,17 @@ cross-ref `docs/multi-user-design.md` §12).
 Rough sub-steps (each PR-sized, §11 style):
 
 1. ✅ Screenshot/code audit + prioritized findings doc — [`docs/mobile-ux-audit.md`](docs/mobile-ux-audit.md) (2026-12-19: 22 findings, 7 High; fix sequence + real-device checklist inside).
-2. Fix known empty-state CTA overflow + any other horizontal
-   overflow found.
-3. Household context visibility (current household indicator,
-   switcher discoverability, empty-state guidance).
-4. Per-screen fixes in priority order (list/detail, forms,
-   planner/shopping, household/join/gate).
-5. Real-device verification pass (Android + iPhone Safari) and
-   findings close-out.
+2. ✅ Fix clusters 1–7 merged 2026-12-19/20 (PRs #31–#37,
+   plus visual-test polish PR #39):
+   overflow + dialog shell; household context visibility; header
+   compaction (2×2 grid, sticky title only); 44px tap-target pass;
+   forms/dialogs under keyboard (16px inputs, no iOS zoom);
+   planner + shopping density; viewport-fit/safe-area, bottom
+   toasts, Hebrew `dir="auto"`. Finding 10 remainder (detail
+   action wrap / Print / card padding) still open, optional.
+3. ⏳ Real-device verification pass (Android Chrome + iPhone
+   Safari + WhatsApp in-app) — checklist in
+   `docs/mobile-ux-audit.md`; pending Amir/family.
 
 ### Known limitations
 - **iPhone HEIC photos** — photo upload uses the browser's image decoder; if an iPhone photo fails, set Camera → Formats → **Most Compatible**. (An earlier fix broke uploads on Android and iPhone and was reverted.)
