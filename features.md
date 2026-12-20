@@ -131,8 +131,8 @@ MealPlanEntry { date: 'YYYY-MM-DD'; mealType: 'breakfast' | 'lunch' | 'dinner'; 
 | **Cache the meal plan** like recipes | The planner still fetches the plan on every visit |
 | **Accounts / sharing** | Currently a single shared family rack, no auth |
 | **Bug reporting from UI + MCP** (side task) | Capture bugs with context attached instead of chat screenshots — see [detail below](#bug-reporting-from-ui--mcp-side-task) |
+| **Runtime config toggle for AUTH_REQUIRED** (side task) | Flip/rollback enforcement via one Firestore field edit, no PR + redeploy — see [detail below](#runtime-config-toggle-for-auth_required-side-task) |
 | **Mobile-first UX/UI audit** (side task) | Walk every screen at phone widths and fix overflow/tap-target/layout issues — see [detail below](#mobile-first-uxui-audit-side-task) |
-
 ### AI
 | Idea | Why |
 |---|---|
@@ -191,6 +191,56 @@ Rough sub-steps (each PR-sized, §11 style):
 5. Notification hook to Muse on new report → triage → fix PR.
 6. Later: GitHub Issues sync.
 
+### Runtime config toggle for AUTH_REQUIRED (side task)
+
+Parallel to multi-user Phase 1, non-blocking (approved 2026-12-18;
+cross-ref `docs/multi-user-design.md` §12).
+
+- **Motivation:** Amir, 2026-12-18, on the step 1.8 flip: "if it's only
+  a config change why do we need a PR and to deploy the whole thing —
+  it would seem like we just need to change the config and maybe
+  recycle the service." He's right: `AUTH_REQUIRED` in
+  `functions/.env` is baked in at deploy time, so flipping or rolling
+  back enforcement currently means a PR + merge + functions redeploy
+  (~minutes). Rollback speed is exactly what matters if enforcement
+  surprises someone.
+- **Refactor:** move the flag to a Firestore runtime config doc
+  `system/config` field `authRequired`, read by functions with a short
+  in-memory cache (~30–60s TTL). Flip/rollback = one-field edit in the
+  Firebase console, effective within a minute, no PR, no deploy, no
+  recycle. `GET /api/auth/status` reports the runtime value so the web
+  gate follows automatically (already built that way in 1.8).
+- **Bootstrap/default:** env `AUTH_REQUIRED` stays as the fallback when
+  the doc/field is missing, so existing deploys behave identically
+  until the doc is seeded.
+- **Guardrails:**
+  - Fail-safe direction decided explicitly: if the doc is
+    missing/unreadable at cold start, fall back to the env value; if a
+    cached value exists and a refresh fails, keep serving the last
+    known value (don't flap enforcement on a transient read error) and
+    log the failure.
+  - Only owner/admin can write `system/config` — Firestore rules deny
+    client writes (deny-all rules deployed in step 1.9 cover this), writes happen via
+    console/Admin SDK only.
+  - Audit: log every observed flip (old → new, timestamp) in
+    structured logs; optionally stamp `updatedBy`/`updatedAt` fields
+    alongside `authRequired` when editing.
+  - Cache TTL is the propagation bound — document it wherever the flip
+    procedure is written (design doc §11 step 1.8).
+- **Tests:** mocked Firestore config read (doc present/absent/error,
+  cache hit/expiry, last-known on refresh failure, env fallback),
+  `/api/auth/status` reflects runtime value, enforcement middleware
+  honors a flip without restart.
+
+Rough sub-steps (each PR-sized, §11 style):
+
+1. Config service: cached `system/config` read + env fallback +
+   flip logging; `/api/auth/status` + middleware read through it.
+   Behavior unchanged until doc seeded (env still governs).
+2. Seed `system/config.authRequired` = current env value; verify
+   status endpoint + a deliberate flip/rollback in a quiet window.
+3. Update flip/rollback procedure in design doc §11; env becomes
+   bootstrap-only. Later: same pattern for other runtime flags.
 ### Mobile-first UX/UI audit (side task)
 
 Parallel to multi-user work, non-blocking (approved 2026-12-19;
@@ -251,7 +301,6 @@ Rough sub-steps (each PR-sized, §11 style):
    planner/shopping, household/join/gate).
 5. Real-device verification pass (Android + iPhone Safari) and
    findings close-out.
-
 ### Known limitations
 - **iPhone HEIC photos** — photo upload uses the browser's image decoder; if an iPhone photo fails, set Camera → Formats → **Most Compatible**. (An earlier fix broke uploads on Android and iPhone and was reverted.)
 - **Very old browsers** (e.g. an old tablet's Chrome) are not supported.
