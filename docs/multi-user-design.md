@@ -1093,6 +1093,11 @@ anonymous MCP tool calls already return 401), the 2.6 grace period and
 access via PATs rather than closing an open endpoint, and 2.3 becomes
 "accept PATs" without a still-open unauthenticated path.)
 
+(Updated 2026-12-20: 2.1 merged (PR #40) and verified behavior-neutral
+live the same day; 2.2 token issuance UI + ID-token-only management
+endpoints in progress. Tokens still cannot be used as credentials —
+that is 2.3, still gated on the §9.7 household-selection decision.)
+
 Written at end of day 2026-12-17 so work can resume (2026-12-18) without
 context loss. Master at that point: PR #21 merged (`977b354`).
 

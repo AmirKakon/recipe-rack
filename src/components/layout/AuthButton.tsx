@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Check, LogIn, LogOut, Users } from 'lucide-react';
+import { Bot, Check, LogIn, LogOut, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -148,6 +148,12 @@ export function AuthButton() {
           <Link href="/household" aria-label="Household">
             <Users className="mr-2 h-4 w-4" />
             Household
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/ai-assistants" aria-label="AI assistants">
+            <Bot className="mr-2 h-4 w-4" />
+            AI assistants
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem
