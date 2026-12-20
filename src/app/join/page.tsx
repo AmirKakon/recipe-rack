@@ -100,7 +100,7 @@ function JoinInner() {
   }, [state, router]);
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md items-center justify-center p-4">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md items-center justify-center p-4">
       <Card className="w-full">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

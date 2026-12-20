@@ -104,7 +104,7 @@ export function RecipeList({ recipes, onDeleteRecipe, onEditRecipe, onToggleFavo
               <Thumb recipe={recipe} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-primary">{recipe.title}</span>
+                  <span dir="auto" className="break-words font-medium text-primary">{recipe.title}</span>
                   <KosherBadge category={recipe.kosherCategory} />
                 </div>
                 {recipe.rating ? <StarRating value={recipe.rating} readOnly size={14} className="mt-1" /> : null}
@@ -136,7 +136,7 @@ export function RecipeList({ recipes, onDeleteRecipe, onEditRecipe, onToggleFavo
                 <TableCell className="font-medium text-card-foreground py-3 align-middle">
                   <div className="flex items-center gap-3">
                     <Thumb recipe={recipe} />
-                    <span className="hover:underline text-primary">{recipe.title}</span>
+                    <span dir="auto" className="break-words hover:underline text-primary">{recipe.title}</span>
                     <KosherBadge category={recipe.kosherCategory} />
                     {recipe.rating ? <StarRating value={recipe.rating} readOnly size={14} /> : null}
                   </div>

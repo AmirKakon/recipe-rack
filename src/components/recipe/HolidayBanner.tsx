@@ -29,7 +29,7 @@ export function HolidayBanner({ onGetIdeas }: HolidayBannerProps) {
           <span className="font-semibold">{holiday.name}</span> is {when}. Planning the menu?
         </p>
       </div>
-      <Button variant="yellow" onClick={() => onGetIdeas(holiday.queryHint, holiday.name)}>
+      <Button variant="yellow" className="w-full whitespace-normal sm:w-auto" onClick={() => onGetIdeas(holiday.queryHint, holiday.name)}>
         <Sparkles className="mr-2 h-4 w-4" />
         {holiday.name} recipe ideas
       </Button>

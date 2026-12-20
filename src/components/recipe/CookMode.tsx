@@ -157,10 +157,10 @@ export function CookMode({ recipe, onClose }: CookModeProps) {
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-3 sm:px-6">
+      <div className="flex items-center justify-between border-b border-border px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6">
         <div className="min-w-0">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Cook Mode</p>
-          <h2 className="truncate text-lg font-semibold text-foreground">{recipe.title}</h2>
+          <h2 dir="auto" className="truncate text-lg font-semibold text-foreground">{recipe.title}</h2>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setShowIngredients((v) => !v)}>
@@ -185,7 +185,7 @@ export function CookMode({ recipe, onClose }: CookModeProps) {
             <h3 className="mb-2 text-lg font-semibold text-foreground">Ingredients</h3>
             <ul className="list-inside list-disc space-y-1 text-muted-foreground">
               {recipe.ingredients.map((ing) => (
-                <li key={ing.id}>
+                <li key={ing.id} dir="auto" className="break-words">
                   <span className="font-medium text-foreground">{ing.name}</span>
                   {ing.quantity ? `: ${ing.quantity}` : ''}
                 </li>
@@ -202,7 +202,7 @@ export function CookMode({ recipe, onClose }: CookModeProps) {
               <p className="mb-6 text-sm font-medium uppercase tracking-wide text-muted-foreground">
                 Step {stepIndex + 1} of {steps.length}
               </p>
-              <p className="max-w-3xl text-2xl leading-relaxed text-foreground sm:text-3xl">{currentStep}</p>
+              <p dir="auto" className="max-w-3xl break-words text-2xl leading-relaxed text-foreground sm:text-3xl">{currentStep}</p>
 
               {timers.length > 0 && (
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -222,7 +222,7 @@ export function CookMode({ recipe, onClose }: CookModeProps) {
         {remaining !== null && (
           <div
             className={cn(
-              'sticky bottom-0 flex items-center justify-center gap-4 border-t border-border px-4 py-4 sm:px-6',
+              'sticky bottom-0 flex items-center justify-center gap-4 border-t border-border px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6',
               timerDone ? 'bg-primary text-primary-foreground' : 'bg-card'
             )}
           >
@@ -251,7 +251,7 @@ export function CookMode({ recipe, onClose }: CookModeProps) {
       </div>
 
       {/* Footer navigation */}
-      <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-4 sm:px-6">
+      <div className="flex items-center justify-between gap-3 border-t border-border px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">
         <Button variant="outline" size="lg" onClick={() => goTo(stepIndex - 1)} disabled={stepIndex === 0}>
           <ChevronLeft className="mr-2 h-5 w-5" />
           Previous

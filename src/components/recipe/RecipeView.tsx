@@ -107,7 +107,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
         </div>
       )}
       <div className="flex flex-col sm:flex-row justify-between items-start mb-6 pb-6 border-b border-border gap-3">
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-2 sm:mb-0">
+        <h1 dir="auto" className="break-words text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-2 sm:mb-0">
           {recipe.title}
         </h1>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -266,7 +266,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
         {recipe.ingredients && recipe.ingredients.length > 0 ? (
           <ul className="list-disc list-inside space-y-2 text-muted-foreground">
             {recipe.ingredients.map((ingredient) => (
-              <li key={ingredient.id} className="text-base">
+              <li key={ingredient.id} dir="auto" className="break-words text-base">
                 <span className="font-medium text-foreground">{ingredient.name}</span>
                 {ingredient.quantity ? `: ${scaleQuantity(ingredient.quantity, scale)}` : ''}
               </li>
@@ -287,7 +287,7 @@ export function RecipeView({ recipe }: RecipeViewProps) {
         {instructionsArray.length > 0 ? (
           <ol className="list-decimal list-inside space-y-3 text-muted-foreground">
             {instructionsArray.map((step, index) => (
-              <li key={index} className="text-base leading-relaxed whitespace-pre-wrap">
+              <li key={index} dir="auto" className="break-words text-base leading-relaxed whitespace-pre-wrap">
                 {step}
               </li>
             ))}

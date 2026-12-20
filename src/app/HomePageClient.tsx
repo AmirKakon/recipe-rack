@@ -321,7 +321,7 @@ export default function HomePageClient() {
   const currentYear = useMemo(() => (hasMounted ? new Date().getFullYear().toString() : '...'), [hasMounted]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-dvh flex flex-col bg-background">
       <Header onAddRecipeClick={handleOpenAddForm} onSuggestRecipeClick={handleOpenSuggestionDialog} onShoppingListClick={() => setIsShoppingListOpen(true)} />
       <main className="flex-grow container mx-auto px-4 py-8">
         <HolidayBanner onGetIdeas={handleHolidaySuggest} />
@@ -438,16 +438,24 @@ export default function HomePageClient() {
         </div>
 
         {isPending && !errorLoading && (
-           <div className="space-y-4 py-4">
+           <div className="space-y-3 py-4" aria-hidden="true">
             {[1, 2, 3, 4, 5].map(i => (
-              <div key={i} className="bg-card rounded-lg shadow-md p-4 animate-pulse">
-                <div className="h-6 bg-muted rounded w-full mb-2"></div>
-                <div className="flex justify-between items-center">
-                    <div className="h-5 bg-muted rounded w-1/4"></div>
-                    <div className="flex gap-2">
-                        <div className="h-8 w-16 bg-muted rounded"></div>
-                        <div className="h-8 w-16 bg-muted rounded"></div>
+              <div key={i} className="rounded-lg border bg-card p-4 shadow-sm animate-pulse">
+                <div className="flex items-start gap-3">
+                    <div className="h-10 w-10 shrink-0 rounded-md bg-muted"></div>
+                    <div className="min-w-0 flex-1">
+                        <div className="h-5 w-2/3 rounded bg-muted"></div>
+                        <div className="mt-2 h-4 w-1/3 rounded bg-muted"></div>
+                        <div className="mt-2 flex gap-1">
+                            <div className="h-6 w-16 rounded-full bg-muted"></div>
+                            <div className="h-6 w-16 rounded-full bg-muted"></div>
+                        </div>
                     </div>
+                </div>
+                <div className="mt-3 flex justify-end gap-2 border-t border-border pt-2">
+                    <div className="h-11 w-11 rounded-md bg-muted"></div>
+                    <div className="h-11 w-11 rounded-md bg-muted"></div>
+                    <div className="h-11 w-11 rounded-md bg-muted"></div>
                 </div>
               </div>
             ))}
@@ -598,7 +606,7 @@ export default function HomePageClient() {
                     {suggestionResult.suggestions.map((item, index) => (
                       <Card key={index} className="shadow-md">
                         <CardHeader>
-                          <RecipeSuggestionCardTitle className="text-xl">
+                          <RecipeSuggestionCardTitle dir="auto" className="break-words text-xl">
                             {item.type === 'existing' ? item.existingRecipe?.title : item.newRecipe?.title}
                           </RecipeSuggestionCardTitle>
                           <Badge variant={item.type === 'existing' ? 'secondary' : 'default'} className="w-fit">
@@ -606,7 +614,7 @@ export default function HomePageClient() {
                           </Badge>
                         </CardHeader>
                         <CardContent className="space-y-2">
-                          <p className="text-sm text-muted-foreground">{item.reasoning}</p>
+                          <p dir="auto" className="break-words text-sm text-muted-foreground">{item.reasoning}</p>
                           {item.type === 'new' && item.newRecipe && (
                             <div className="text-xs space-y-0.5">
                                 {item.newRecipe.cuisine && <p><strong>Cuisine:</strong> {item.newRecipe.cuisine}</p>}
@@ -624,7 +632,7 @@ export default function HomePageClient() {
                                 router.push(`/recipe/${item.existingRecipe?.id}`);
                                 setIsSuggestionDialogOpen(false);
                               }}
-                              className="mt-2"
+                              className="mt-2 w-full sm:w-auto"
                             >
                               View This Recipe
                             </Button>
@@ -633,7 +641,7 @@ export default function HomePageClient() {
                             <Button
                               size="sm"
                               onClick={() => handleAddSuggestedRecipeToForm(item)}
-                              className="mt-2"
+                              className="mt-2 w-full sm:w-auto"
                             >
                               Add this to My Rack
                             </Button>

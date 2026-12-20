@@ -85,7 +85,7 @@ export default function MealPlannerPage() {
   }, [entries, weekDays]);
 
   return (
-    <div className="min-h-screen bg-background py-8">
+    <div className="min-h-dvh bg-background py-8">
       <div className="container mx-auto px-4">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
