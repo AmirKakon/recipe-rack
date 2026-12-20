@@ -417,7 +417,7 @@ export default function HomePageClient() {
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-muted-foreground">Sort:</span>
                   <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
-                    <SelectTrigger className="h-11 w-44 text-sm sm:h-9">
+                    <SelectTrigger className="h-11 w-44 sm:h-9">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

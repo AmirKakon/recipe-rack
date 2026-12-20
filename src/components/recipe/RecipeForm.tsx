@@ -709,9 +709,9 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                     id="recipe-photo-upload"
                   />
                   {watchedImageUrl ? (
-                    <div className="flex items-start gap-3">
-                      <div className="relative w-40 aspect-video rounded-md overflow-hidden border">
-                        <Image src={watchedImageUrl} alt="Recipe photo" fill className="object-cover" sizes="160px" />
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                      <div className="relative w-full max-w-40 aspect-video rounded-md overflow-hidden border sm:w-40">
+                        <Image src={watchedImageUrl} alt="Recipe photo" fill className="object-cover" sizes="(max-width: 640px) 160px, 160px" />
                       </div>
                       <div className="flex flex-col gap-2">
                         <Button
@@ -842,15 +842,15 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                 <div>
                   <FormLabel className="text-base">Ingredients</FormLabel>
                   {ingredientFields.map((field, index) => (
-                    <div key={field.id} className="flex items-end gap-2 mt-2 mb-3 p-3 border rounded-md bg-secondary/30">
+                    <div key={field.id} className="flex flex-wrap items-end gap-2 mt-2 mb-3 p-3 border rounded-md bg-secondary/30 sm:flex-nowrap">
                       <FormField
                         control={form.control}
                         name={`ingredients.${index}.name`}
                         render={({ field }) => (
-                          <FormItem className="flex-grow">
+                          <FormItem className="min-w-0 flex-grow basis-full sm:basis-auto">
                             <FormLabel className="text-sm sr-only">Ingredient Name</FormLabel>
                             <FormControl>
-                              <Input placeholder="Ingredient Name" {...field} className="text-sm py-1.5 px-2"/>
+                              <Input placeholder="Ingredient Name" {...field} className="text-base py-2 px-2.5 sm:text-sm sm:py-1.5 sm:px-2"/>
                             </FormControl>
                             <FormMessage />
                           </FormItem>
@@ -860,10 +860,10 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                         control={form.control}
                         name={`ingredients.${index}.quantity`}
                         render={({ field }) => (
-                          <FormItem className="w-1/3">
+                          <FormItem className="min-w-0 flex-1 sm:w-1/3 sm:flex-none">
                              <FormLabel className="text-sm sr-only">Quantity</FormLabel>
                             <FormControl>
-                              <Input placeholder="Amount (optional)" {...field} className="text-sm py-1.5 px-2"/>
+                              <Input placeholder="Amount (optional)" {...field} className="text-base py-2 px-2.5 sm:text-sm sm:py-1.5 sm:px-2"/>
                             </FormControl>
                             <FormMessage />
                           </FormItem>
@@ -879,7 +879,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                         variant="ghost" 
                         size="icon"
                         onClick={() => removeIngredient(index)}
-                        className="text-muted-foreground hover:text-destructive" 
+                        className="shrink-0 text-muted-foreground hover:text-destructive" 
                         aria-label="Remove ingredient"
                         disabled={commonDisabledProps}
                       >
@@ -923,7 +923,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                           size="icon"
                           onClick={() => swapInstruction(index, index - 1)}
                           disabled={index === 0 || commonDisabledProps}
-                          className="text-muted-foreground hover:text-primary h-7 w-7"
+                          className="text-muted-foreground hover:text-primary h-11 w-11 sm:h-7 sm:w-7"
                           aria-label={`Move instruction step ${index + 1} up`}
                         >
                           <ArrowUp className="h-4 w-4" />
@@ -933,7 +933,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                           variant="ghost" 
                           size="icon"
                           onClick={() => removeInstruction(index)}
-                          className="text-muted-foreground hover:text-destructive h-7 w-7" 
+                          className="text-muted-foreground hover:text-destructive h-11 w-11 sm:h-7 sm:w-7" 
                           aria-label={`Remove instruction step ${index + 1}`}
                           disabled={commonDisabledProps}
                         >
@@ -945,7 +945,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                           size="icon"
                           onClick={() => swapInstruction(index, index + 1)}
                           disabled={index === instructionFields.length - 1 || commonDisabledProps}
-                          className="text-muted-foreground hover:text-primary h-7 w-7"
+                          className="text-muted-foreground hover:text-primary h-11 w-11 sm:h-7 sm:w-7"
                           aria-label={`Move instruction step ${index + 1} down`}
                         >
                           <ArrowDown className="h-4 w-4" />
@@ -990,10 +990,10 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
           </DialogHeader>
 
           <Tabs value={activeScanTab} onValueChange={(value) => setActiveScanTab(value as ScanMode)} className="w-full mt-4">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="file"><UploadCloud className="mr-2 h-4 w-4"/>From Files</TabsTrigger>
-              <TabsTrigger value="url"><Link2 className="mr-2 h-4 w-4"/>From URL</TabsTrigger>
-              <TabsTrigger value="tiktok"><Video className="mr-2 h-4 w-4"/>From TikTok</TabsTrigger>
+            <TabsList className="grid h-11 w-full grid-cols-3 sm:h-10">
+              <TabsTrigger value="file" className="px-2 sm:px-3"><UploadCloud className="mr-1.5 h-4 w-4 shrink-0 sm:mr-2"/><span className="sm:hidden">Files</span><span className="hidden sm:inline">From Files</span></TabsTrigger>
+              <TabsTrigger value="url" className="px-2 sm:px-3"><Link2 className="mr-1.5 h-4 w-4 shrink-0 sm:mr-2"/><span className="sm:hidden">URL</span><span className="hidden sm:inline">From URL</span></TabsTrigger>
+              <TabsTrigger value="tiktok" className="px-2 sm:px-3"><Video className="mr-1.5 h-4 w-4 shrink-0 sm:mr-2"/><span className="sm:hidden">TikTok</span><span className="hidden sm:inline">From TikTok</span></TabsTrigger>
             </TabsList>
             <TabsContent value="file" className="space-y-4 py-4">
               <div>
@@ -1005,7 +1005,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                   multiple
                   onChange={handleFileChange}
                   ref={fileInputRef}
-                  className="mt-1 text-sm"
+                  className="mt-1 text-base sm:text-sm"
                   disabled={isScanningRecipe}
                 />
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -1048,7 +1048,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                   placeholder="https://www.example.com/your-recipe"
                   value={scanUrl}
                   onChange={(e) => setScanUrl(e.target.value)}
-                  className="mt-1 text-sm"
+                  className="mt-1 text-base sm:text-sm"
                   disabled={isScanningRecipe}
                 />
               </div>
@@ -1062,7 +1062,7 @@ export function RecipeForm({ isOpen, onClose, onSave, recipeToEdit, isSaving }: 
                   placeholder="https://www.tiktok.com/@creator/video/123..."
                   value={tiktokUrl}
                   onChange={(e) => setTiktokUrl(e.target.value)}
-                  className="mt-1 text-sm"
+                  className="mt-1 text-base sm:text-sm"
                   disabled={isScanningRecipe}
                 />
                 <p className="mt-1 text-xs text-muted-foreground">
