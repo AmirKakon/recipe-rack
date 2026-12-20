@@ -134,3 +134,27 @@ Android Chrome + iPhone Safari (and WhatsApp in-app browser):
 - Household page as owner (invite link copy), join flow from a
   WhatsApp link on iPhone.
 - Toasts over header; avatar dropdown with long household names.
+
+## Visual-test polish (2026-12-20)
+
+Local headless rendering at 360/390/430px (mocked data, no
+prod sign-in) plus a signed-out browser check found three
+leftovers, fixed in a follow-up polish PR (not merged at time
+of writing):
+
+- Signed-in header title truncated to "Recipe Ra…" beside the
+  household name + avatar at ~443px and below. Title now never
+  truncates; the household name truncates first (3.5rem cap and
+  no Users icon below 420px, 6.5rem at 420px+, 10rem at `sm+`),
+  so household context stays visible at 360px.
+- Header "Sign in" button 40px → 44px on mobile (`sm:` reverts
+  to 40px desktop).
+- Select trigger (kosher-category select in the recipe form)
+  40px → 44px on mobile via the shared `SelectTrigger`
+  (`sm:` reverts); sort select already 44px.
+- Cuisine badge pills render tall (44px tap target from
+  cluster 4) — intentional, left as is.
+
+Still needs real-device verification (step 8): signed-in
+header at 360px with a long household name, keyboard/iOS
+behavior, safe-area, WhatsApp in-app browser.
